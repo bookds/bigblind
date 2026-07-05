@@ -24,7 +24,8 @@
   function saveSession(){ try{ localStorage.setItem(SS, JSON.stringify({filter, queue, history, pos})); }catch(e){} }
   function loadSession(){ try{ return JSON.parse(localStorage.getItem(SS)); }catch(e){ return null; } }
 
-  // ---- seeded distractor injection (stable 4-choice layout per spot) ----
+  // ===DISTRACTOR-START=== (audit.js โหลดช่วงนี้ไปตรวจว่า 4 ตัวเลือกทุก spot ถูกกติกา — แก้แล้วรัน node audit.js)
+  // seeded distractor injection — เติมตัวเลือกลวงให้ครบ 4 แบบ "ถูกกติกาตามสถานการณ์"
   function seededRand(seed){
     let s = seed >>> 0;
     return ()=>{ s = Math.imul(s^(s>>>13), s^(s<<7))>>>0; s = (s^(s>>>17))>>>0; return s/0x100000000; };
@@ -33,18 +34,31 @@
 
   function prepareSpot(spot){
     const rand = seededRand(hashId(spot.id));
+    // ตัวเลือกลวงต้อง "ทำได้จริงในสถานการณ์นั้น" — แยก 3 กรณี:
+    //   facing a bet (toCall>0) → Fold / Call / Raise / All-in
+    //   postflop, ตาเราก่อน ไม่มีใครเบท → Check / Bet / All-in  (ห้าม Fold: ไม่มีอะไรให้พับ)
+    //   preflop เปิดเอง (เจอแค่ blinds)  → Fold / Raise / Limp / All-in  (ห้าม Bet/Check)
     function pool(opts){
-      const labels = new Set(opts.map(o=>o.label));
-      const keys   = new Set(opts.map(o=>o.k));
+      const L = new Set(opts.map(o=>o.label));
+      const has = (...ls)=>ls.some(l=>L.has(l));
+      const post = !!(spot.board && spot.board.length);
       const d = [];
-      if(!labels.has('Fold'))   d.push({k:'fold',  label:'Fold'});
-      if(!labels.has('All-in') && !keys.has('shove')) d.push({k:'shove', label:'All-in'});
-      if( spot.toCall && !labels.has('Call'))   d.push({k:'call',  label:'Call',  sub:spot.toCall+'bb'});
-      if(!spot.toCall && !labels.has('Check'))  d.push({k:'check', label:'Check'});
-      if( spot.toCall && !labels.has('Raise') && !labels.has('3-Bet'))
-        d.push({k:'raise', label:'Raise', sub:+(spot.toCall*3).toFixed(1)+'bb'});
-      if(!spot.toCall && !labels.has('Bet') && !labels.has('C-bet'))
-        d.push({k:'raise', label:'Bet',   sub:'½ pot'});
+      if(spot.toCall){
+        if(!has('Fold')) d.push({k:'fold', label:'Fold'});
+        if(!has('Call','Call all-in')) d.push({k:'call', label:'Call', sub:spot.toCall+'bb'});
+        if(!has('Raise','3-Bet','4-Bet','Check-Raise','Squeeze','Raise/Jam'))
+          d.push({k:'raise', label:'Raise', sub:+(spot.toCall*3).toFixed(1)+'bb'});
+        if(!has('All-in')) d.push({k:'shove', label:'All-in'});
+      } else if(post){
+        if(!has('Check')) d.push({k:'check', label:'Check'});
+        if(!has('Bet','C-bet','Lead','Donk','Donk Bet')) d.push({k:'raise', label:'Bet', sub:'½ pot'});
+        if(!has('All-in')) d.push({k:'shove', label:'All-in'});
+      } else {
+        if(!has('Fold')) d.push({k:'fold', label:'Fold'});
+        if(!has('Raise','3-Bet','Min-raise')) d.push({k:'raise', label:'Raise', sub:'2.2bb'});
+        if(!has('Limp','Call')) d.push({k:'call', label:'Limp'});
+        if(!has('All-in')) d.push({k:'shove', label:'All-in'});
+      }
       return d;
     }
     let opts = [...spot.opts];
@@ -54,6 +68,7 @@
     const shuffled = perm.map(i=>opts[i]);
     return {...spot, opts:shuffled, best:perm.indexOf(spot.best), ok:(spot.ok||[]).map(o=>perm.indexOf(o)).filter(x=>x>=0)};
   }
+  // ===DISTRACTOR-END===
 
   // ---- card rendering ----
   function cardEl(code, small){

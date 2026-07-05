@@ -17,6 +17,8 @@ const byId={}; SPOTS.forEach(s=>byId[s.id]=s);
 const appSrc=fs.readFileSync(path.join(__dirname,'app.js'),'utf8');
 const m=appSrc.match(/\/\/ ===POT-ENGINE-START===[\s\S]*?\/\/ ===POT-ENGINE-END===/);
 eval(m[0].replace('function potEngine','globalThis.potEngine = function'));
+const dm=appSrc.match(/\/\/ ===DISTRACTOR-START===[\s\S]*?\/\/ ===DISTRACTOR-END===/);
+eval(dm[0].replace('function prepareSpot','globalThis.prepareSpot = function'));
 
 // ลำดับ act: preflop = UTG…BTN,SB,BB (BB สุดท้าย) | postflop = SB,BB,UTG…BTN (BTN สุดท้าย)
 const SEAT_PRE ={UTG:0,UTG1:1,MP:2,LJ:3,HJ:4,CO:5,BTN:6,SB:7,BB:8};
@@ -87,6 +89,26 @@ for(const s of SPOTS){
   if(!s.why) add(s.id,'WARN','ไม่มี why');
   if(!s.deep) add(s.id,'WARN','ไม่มี deep');
   if(s.reveal && (!s.reveal.cards||s.reveal.cards.length!==2)) add(s.id,'ERR','reveal.cards ไม่ใช่ 2 ใบ');
+}
+
+// --- 8. ตัวเลือกลวง (prepareSpot) ต้องถูกกติกาตามสถานการณ์ ---
+const POSTFLOP_ONLY=new Set(['Bet','C-bet','Lead','Donk','Donk Bet','Check']);
+for(const s of SPOTS){
+  const ps=prepareSpot(s);
+  const labels=ps.opts.map(o=>o.label);
+  const post=!!(s.board&&s.board.length);
+  // ตัวเลือกซ้ำจริง (label+sub เหมือนกันเป๊ะ) — ต่างขนาด (Bet ½ / Bet ¾) ไม่นับซ้ำ
+  const seen={}; ps.opts.forEach(o=>{ const k=o.label+'|'+(o.sub||''); if(seen[k]) add(s.id,'ERR',`ตัวเลือกซ้ำ: "${o.label}${o.sub?' '+o.sub:''}"`); seen[k]=true; });
+  // preflop ห้ามมีตัวเลือกแบบ postflop (Bet/C-bet/Lead/Donk/Check)
+  if(!post) labels.forEach(l=>{ if(POSTFLOP_ONLY.has(l)) add(s.id,'ERR',`preflop มีตัวเลือก "${l}" (ต้องเป็น Raise/Limp/All-in/Fold)`); });
+  // ไม่มีเบทให้เผชิญ (toCall 0) — postflop ห้ามมี Fold (พับอะไร?) และห้าม Raise (ต้อง Bet)
+  if(post && !s.toCall){
+    labels.forEach(l=>{ if(l==='Fold') add(s.id,'ERR',`postflop ไม่มีเบท แต่มีตัวเลือก Fold`); });
+    labels.forEach(l=>{ if(['Raise','3-Bet','4-Bet'].includes(l)) add(s.id,'WARN',`postflop first-to-act มีตัวเลือก "${l}" (ควรเป็น Bet)`); });
+  }
+  // best/ok ยังชี้ตัวเลือกเดิมหลัง shuffle
+  if(ps.opts[ps.best]?.label !== s.opts[s.best]?.label) add(s.id,'ERR',`best เพี้ยนหลัง prepareSpot`);
+  if(ps.opts.length!==Math.min(4,Math.max(s.opts.length,ps.opts.length))) add(s.id,'WARN',`จำนวนตัวเลือก = ${ps.opts.length}`);
 }
 
 // --- 6. chain continuity ---
