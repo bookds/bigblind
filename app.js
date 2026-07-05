@@ -90,11 +90,6 @@
     const heroPos = (spot.heroLine||'').split('•')[0].trim() || 'YOU';
     const eng = potEngine(spot);
 
-    // ICM tournament-state bar
-    const ib = $('icmbar');
-    if(spot.icmState){ ib.style.display='block'; ib.innerHTML = spot.icmState; }
-    else { ib.style.display='none'; ib.innerHTML=''; }
-
     // pot + board (กลางโต๊ะ)
     $('potline').innerHTML = `POT <b>${spot.pot}bb</b>`;
     const board = $('board'); board.innerHTML='';
@@ -104,10 +99,9 @@
       const ph=document.createElement('div'); ph.className='ph'; ph.textContent='PRE-FLOP'; board.appendChild(ph);
     }
 
-    buildSub(spot, heroPos);
     buildStrip(spot, heroPos, eng, chosen);
     buildSeats(spot, heroPos, eng, chosen);
-    $('turn').innerHTML = `<span class="tdot"></span><span>${spot.q}</span>`;
+    buildPrompt(spot, heroPos);
 
     // action buttons
     const act=$('actions'); act.innerHTML='';
@@ -205,14 +199,20 @@
     return {stackMap,last,committed,folded,aggressor,flat};
   }
 
-  function buildSub(spot, heroPos){
-    const vil=(spot.stacks||[]).map(([p])=>p).filter(p=>p!==heroPos);
-    let s=`<b>${heroPos}</b>`+(vil.length?` vs ${vil.join('/')}`:'');
-    if(spot.stage) s+=` · ${spot.stage}`;
-    if(spot.stack) s+=` · ${spot.stack}`;
-    if(spot.step) s+=` · ขั้น ${spot.step}`;
-    if(spot.icm) s+=` · <span class="icm">⚠ ICM</span>`;
-    $('feltSub').innerHTML=s;
+  // ---- กล่องเดียว: บริบท (ICM state หรือ ตำแหน่ง·สเตจ·สแต็ก) + คำถาม ----
+  function buildPrompt(spot, heroPos){
+    const picm=$('picm'), pq=$('pq');
+    if(spot.icmState){
+      picm.style.display='block'; picm.className='picm icm'; picm.innerHTML=spot.icmState;
+    } else {
+      const vil=(spot.stacks||[]).map(([p])=>p).filter(p=>p!==heroPos);
+      const bits=[`<b>${heroPos}</b>`+(vil.length?` vs ${vil.join('/')}`:'')];
+      if(spot.stage) bits.push(spot.stage);
+      if(spot.stack) bits.push(spot.stack);
+      if(spot.step) bits.push('ขั้น '+spot.step);
+      picm.style.display='block'; picm.className='picm ctx'; picm.innerHTML=bits.join(' · ');
+    }
+    pq.innerHTML=`<span class="tdot"></span><span>${spot.q}</span>`;
   }
 
   // ---- top strip: ไล่ลำดับ action ทั้งมือ + street separator ----
