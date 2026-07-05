@@ -44,13 +44,27 @@
   .stat.streak b{color:var(--gold)}
   .stat.acc b{color:var(--accent)}
 
-  /* ---------- Filter chips ---------- */
-  .filters{display:flex; gap:6px; margin-bottom:8px}
-  .chip{
-    flex:1; text-align:center; font-size:13px; font-weight:600; padding:7px 4px; border-radius:10px;
-    background:rgba(0,0,0,.25); border:1px solid var(--line); color:var(--muted); transition:.15s;
-  }
-  .chip.on{background:var(--gold); color:#1a1407; border-color:var(--gold)}
+  /* ---------- Top action strip (ไล่ลำดับทั้งมือในแถวเดียว) ---------- */
+  .strip{display:flex; gap:5px; overflow-x:auto; padding:1px 0 7px; margin-bottom:2px;
+    -webkit-overflow-scrolling:touch; scrollbar-width:none}
+  .strip::-webkit-scrollbar{display:none}
+  .strip .cell{flex:0 0 auto; display:flex; flex-direction:column; align-items:flex-start; gap:1px;
+    background:rgba(0,0,0,.32); border:1px solid var(--line); border-radius:8px; padding:3px 8px}
+  .strip .cell .p{font-size:8px; font-weight:800; letter-spacing:.3px; color:var(--muted); white-space:nowrap}
+  .strip .cell .p b{color:#c3ccc7}
+  .strip .cell .a{font-size:11.5px; font-weight:800; color:#dfe7e3; white-space:nowrap}
+  .strip .cell.fold{opacity:.4} .strip .cell.fold .a{color:var(--muted); font-weight:700}
+  .strip .cell.call .a{color:var(--good)}
+  .strip .cell.bet .a, .strip .cell.raise .a{color:var(--gold)}
+  .strip .cell.shove{background:rgba(255,90,95,.14); border-color:rgba(255,90,95,.4)} .strip .cell.shove .a{color:var(--bad)}
+  .strip .cell.now{background:rgba(46,204,113,.16); border-color:var(--good)} .strip .cell.now .a{color:#8affc0}
+  .strip .street{flex:0 0 auto; display:flex; align-items:center; gap:5px; align-self:stretch;
+    background:rgba(255,255,255,.05); border:1px dashed rgba(255,255,255,.18); border-radius:8px; padding:2px 8px}
+  .strip .street .nm{font-size:8px; font-weight:800; letter-spacing:1px; color:var(--muted)}
+  .strip .street .mb{display:flex; gap:2px}
+  .strip .street .mc{font-size:11px; font-weight:800; line-height:1; background:#fff; border-radius:3px; padding:1px 2px}
+  .strip .street .mc.red{color:#d11a2a} .strip .street .mc.black{color:#16181d}
+  .strip .street .pv{font-size:9px; font-weight:800; color:#cfd8d3}
 
   /* ---------- Scenario meta ---------- */
   .meta{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px}
@@ -67,26 +81,47 @@
     border-radius:10px; padding:7px 11px; margin-bottom:8px}
   .icmbar b{color:#ffdca0}
 
-  /* ---------- Table ---------- */
-  .table{
-    position:relative; background:
-      radial-gradient(120% 130% at 50% 35%, var(--felt2) 0%, #0a3528 70%, #072117 100%);
-    border:3px solid rgba(0,0,0,.35); border-radius:120px/90px;
-    box-shadow:inset 0 0 40px rgba(0,0,0,.5), 0 6px 16px rgba(0,0,0,.4);
-    flex:0 0 auto; padding:10px 10px 8px; margin-bottom:7px; overflow:hidden;
+  /* ---------- Poker table (โต๊ะวงรี + ที่นั่ง) ---------- */
+  .felt{
+    position:relative; flex:1 1 auto; min-height:270px; margin-bottom:7px;
+    background:radial-gradient(120% 130% at 50% 42%, var(--felt2) 0%, #0a3528 68%, #072117 100%);
+    border:3px solid rgba(0,0,0,.4); border-radius:46%/33%;
+    box-shadow:inset 0 0 44px rgba(0,0,0,.55), 0 6px 16px rgba(0,0,0,.4);
   }
-  .table::after{content:""; position:absolute; inset:7px; border:1px solid rgba(255,255,255,.07); border-radius:110px/82px; pointer-events:none}
+  .felt::after{content:""; position:absolute; inset:8px; border:1px solid rgba(255,255,255,.06); border-radius:46%/33%; pointer-events:none}
+  .feltsub{position:absolute; top:9px; left:8px; right:8px; text-align:center; z-index:3;
+    font-size:10px; font-weight:800; letter-spacing:.3px; color:var(--muted); line-height:1.35}
+  .feltsub b{color:#dfe7e3}
+  .feltsub .icm{color:var(--warn)}
 
-  .potline{text-align:center; font-size:13px; color:var(--muted); margin-bottom:2px}
-  .potline b{color:#fff; font-size:15px}
-  .board{display:flex; gap:5px; justify-content:center; min-height:56px; align-items:center; margin:4px 0}
-  .board .ph{font-size:11px; color:rgba(255,255,255,.35); letter-spacing:2px}
+  .ccenter{position:absolute; left:50%; top:46%; transform:translate(-50%,-50%); z-index:1;
+    display:flex; flex-direction:column; align-items:center; gap:5px; width:88%}
+  .cpot{font-size:11px; color:var(--muted); font-weight:700}
+  .cpot b{color:#fff; font-size:16px}
+  .board{display:flex; gap:5px; justify-content:center; min-height:56px; align-items:center}
+  .board .ph{font-size:11px; color:rgba(255,255,255,.32); letter-spacing:2px}
 
-  /* hero seat */
-  .hero{display:flex; flex-direction:column; align-items:center; gap:4px; margin-top:2px}
-  .holecards{display:flex; gap:6px}
-  .heroinfo{font-size:12px; color:var(--muted)}
-  .heroinfo b{color:var(--gold)}
+  /* seats */
+  .seats{position:absolute; inset:0; z-index:2}
+  .seat{position:absolute; transform:translate(-50%,-50%); display:flex; flex-direction:column;
+    align-items:center; gap:3px; width:max-content}
+  .seat .ring{position:relative; width:50px; height:50px; border-radius:50%; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:0; background:rgba(9,17,13,.92); border:2px solid var(--line)}
+  .seat .ring b{font-size:12.5px; font-weight:800; color:#e4ece7; line-height:1.05}
+  .seat .ring span{font-size:9.5px; font-weight:800; color:var(--muted); line-height:1.1}
+  .seat.hero .ring{border-color:var(--good); box-shadow:0 0 0 3px rgba(46,204,113,.22)}
+  .seat.hero .ring b{color:#8affc0}
+  .seat.agg .ring{border-color:var(--warn); box-shadow:0 0 0 3px rgba(255,176,32,.18)}
+  .seat.folded{opacity:.34}
+  .seat .dealer{position:absolute; right:-6px; bottom:-4px; width:17px; height:17px; border-radius:50%;
+    background:#fff; color:#111; font-size:10px; font-weight:900; display:flex; align-items:center; justify-content:center;
+    box-shadow:0 1px 3px rgba(0,0,0,.5)}
+  .seat .sact{font-size:10px; font-weight:800; padding:2px 7px; border-radius:7px; white-space:nowrap;
+    background:rgba(0,0,0,.55); border:1px solid var(--line); color:#dfe7e3}
+  .seat .sact.call{color:var(--good)} .seat .sact.bet, .seat .sact.raise{color:var(--gold)}
+  .seat .sact.shove{color:var(--bad); border-color:rgba(255,90,95,.5)}
+  .seat .sact.check{color:#bcc8c2} .seat .sact.now{background:var(--good); color:#04220f; border-color:var(--good)}
+  .seat .hcards{display:flex; gap:4px; margin-top:1px}
 
   /* ---------- Cards ---------- */
   .pc{
@@ -293,25 +328,18 @@
     </div>
   </div>
 
-  <div class="filters">
-    <div class="chip on" data-f="all">ทั้งหมด</div>
-    <div class="chip" data-f="preflop">Preflop</div>
-    <div class="chip" data-f="postflop">Postflop</div>
-  </div>
+  <div class="strip" id="strip"></div>
 
-  <div class="meta" id="meta"></div>
-  <div class="icmbar" id="icmbar" style="display:none"></div>
-
-  <div class="table">
-    <div class="potline" id="potline"></div>
-    <div class="board" id="board"></div>
-    <div class="hero">
-      <div class="holecards" id="hole"></div>
-      <div class="heroinfo" id="heroinfo"></div>
+  <div class="felt" id="felt">
+    <div class="feltsub" id="feltSub"></div>
+    <div class="seats" id="seats"></div>
+    <div class="ccenter">
+      <div class="cpot" id="potline"></div>
+      <div class="board" id="board"></div>
     </div>
   </div>
 
-  <div class="log" id="log"></div>
+  <div class="icmbar" id="icmbar" style="display:none"></div>
   <div class="turn" id="turn"></div>
 
   <div class="actions" id="actions"></div>
@@ -367,6 +395,6 @@
 </div>
 
 <script src="spots.js?v=17"></script>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

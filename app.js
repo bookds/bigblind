@@ -87,38 +87,27 @@
   function render(spot, chosen){
     spot = prepareSpot(spot);
     current = spot;
-
-    // meta badges
-    const meta = $('meta'); meta.innerHTML='';
-    meta.appendChild(tag('cat', spot.cat==='preflop'?'PREFLOP':'POSTFLOP'));
-    if(spot.step) meta.appendChild(tag('hstep', '🎬 ขั้น '+spot.step));
-    if(spot.stage) meta.appendChild(tag('stage', spot.stage));
-    if(spot.stack) meta.appendChild(tag('stack', '💰 '+spot.stack));
-    if(spot.icm) meta.appendChild(tag('icm', '⚠ ICM'));
+    const heroPos = (spot.heroLine||'').split('•')[0].trim() || 'YOU';
+    const eng = potEngine(spot);
 
     // ICM tournament-state bar
     const ib = $('icmbar');
     if(spot.icmState){ ib.style.display='block'; ib.innerHTML = spot.icmState; }
     else { ib.style.display='none'; ib.innerHTML=''; }
 
-    // pot line (กลางโต๊ะ — โชว์เฉพาะ pot, รายละเอียดอยู่ใน header ของ log)
-    $('potline').innerHTML = `Pot: <b>${spot.pot}bb</b>`;
-
-    // board
+    // pot + board (กลางโต๊ะ)
+    $('potline').innerHTML = `POT <b>${spot.pot}bb</b>`;
     const board = $('board'); board.innerHTML='';
     if(spot.board && spot.board.length){
       spot.board.forEach((c,i)=>{ const el=cardEl(c,false); el.style.animationDelay=(i*0.05)+'s'; board.appendChild(el); });
     } else {
-      const ph=document.createElement('div'); ph.className='ph'; ph.textContent='— PRE-FLOP —'; board.appendChild(ph);
+      const ph=document.createElement('div'); ph.className='ph'; ph.textContent='PRE-FLOP'; board.appendChild(ph);
     }
 
-    // hole cards
-    const hole=$('hole'); hole.innerHTML='';
-    spot.hero.forEach((c,i)=>{ const el=cardEl(c,false); el.style.animationDelay=(0.15+i*0.06)+'s'; hole.appendChild(el); });
-    $('heroinfo').innerHTML = `คุณ: <b>${spot.heroLine}</b>`;
-
-    // action log (visual streets)
-    renderStreets(spot);
+    buildSub(spot, heroPos);
+    buildStrip(spot, heroPos, eng, chosen);
+    buildSeats(spot, heroPos, eng, chosen);
+    $('turn').innerHTML = `<span class="tdot"></span><span>${spot.q}</span>`;
 
     // action buttons
     const act=$('actions'); act.innerHTML='';
@@ -197,6 +186,94 @@
     const stk = (remain!=null && !isNaN(remain)) ? `<span class="pstk">${fmtBB(remain)}bb</span>` : '';
     el.innerHTML = `<span class="pos">${posTxt}${stk}</span><span class="act">${ACT_LABEL[a.a]||a.a}${amt}</span>`;
     return el;
+  }
+
+  // ---- วิเคราะห์ action ทั้งมือ: latest action, committed, folded, aggressor ต่อผู้เล่น ----
+  const OPENS = new Set(['bet','cbet','donk','raise','3bet','4bet','shove','squeeze']);
+  function handInfo(spot, heroPos, eng){
+    const stackMap={}; (spot.stacks||[]).forEach(([p,bb])=>stackMap[p]=bb);
+    const last={}, committed={}, folded={}; let aggressor=null; const flat=[];
+    (spot.streets||[]).forEach((st,si)=>{
+      (st.acts||[]).forEach((a,ai)=>{
+        const rp = a.pos==='YOU'?heroPos:a.pos;
+        const grouped=/[\s…]/.test(rp.trim());
+        const com=eng.rowsPerStreet[si][ai];
+        flat.push({streetName:st.name, si, pos:rp, a:a.a, amt:a.amt, grouped, committed:com, isHero:a.pos==='YOU'});
+        if(!grouped){ last[rp]={a:a.a,amt:a.amt}; if(com!=null) committed[rp]=com; if(a.a==='fold') folded[rp]=true; if(OPENS.has(a.a)) aggressor=rp; }
+      });
+    });
+    return {stackMap,last,committed,folded,aggressor,flat};
+  }
+
+  function buildSub(spot, heroPos){
+    const vil=(spot.stacks||[]).map(([p])=>p).filter(p=>p!==heroPos);
+    let s=`<b>${heroPos}</b>`+(vil.length?` vs ${vil.join('/')}`:'');
+    if(spot.stage) s+=` · ${spot.stage}`;
+    if(spot.stack) s+=` · ${spot.stack}`;
+    if(spot.step) s+=` · ขั้น ${spot.step}`;
+    if(spot.icm) s+=` · <span class="icm">⚠ ICM</span>`;
+    $('feltSub').innerHTML=s;
+  }
+
+  // ---- top strip: ไล่ลำดับ action ทั้งมือ + street separator ----
+  const BOARDN={Preflop:0,Flop:3,Turn:4,River:5};
+  function miniCard(c){ const s=SUITS[c.slice(-1)]; return `<span class="mc ${s.c}">${c.slice(0,-1)}${s.sym}</span>`; }
+  function buildStrip(spot, heroPos, eng, chosen){
+    const strip=$('strip'); strip.innerHTML='';
+    const info=handInfo(spot,heroPos,eng);
+    let curStreet=null;
+    info.flat.forEach(f=>{
+      if(f.streetName!==curStreet){
+        curStreet=f.streetName;
+        const sep=document.createElement('div'); sep.className='street';
+        const n=BOARDN[f.streetName]||0;
+        const mb=(n&&spot.board)?`<span class="mb">${spot.board.slice(0,n).map(miniCard).join('')}</span>`:'';
+        const pv=eng.ok?`<span class="pv">${fmtBB(eng.startPots[f.si])}bb</span>`:'';
+        sep.innerHTML=`<span class="nm">${f.streetName}</span>${mb}${pv}`;
+        strip.appendChild(sep);
+      }
+      const cell=document.createElement('div'); cell.className='cell '+(ACT_CLASS[f.a]||'');
+      const posLabel=f.grouped?f.pos:(f.isHero?`You(${heroPos})`:f.pos);
+      const stk=(!f.grouped&&eng.ok&&info.stackMap[f.pos]!=null&&f.committed!=null)?` ${fmtBB(info.stackMap[f.pos]-f.committed)}`:'';
+      cell.innerHTML=`<div class="p"><b>${posLabel}</b>${stk}</div><div class="a">${ACT_LABEL[f.a]||f.a}${f.amt?' '+f.amt:''}</div>`;
+      strip.appendChild(cell);
+    });
+    if(chosen==null){
+      const now=document.createElement('div'); now.className='cell now';
+      const rem=(info.stackMap[heroPos]!=null?info.stackMap[heroPos]:(parseFloat(spot.stack)||0))-(eng.ok?(info.committed[heroPos]||0):0);
+      now.innerHTML=`<div class="p"><b>You(${heroPos})</b> ${fmtBB(rem)}</div><div class="a">ตัดสินใจ ▸</div>`;
+      strip.appendChild(now);
+      setTimeout(()=>{ strip.scrollLeft=strip.scrollWidth; },0);
+    }
+  }
+
+  // ---- seats รอบโต๊ะ: hero ล่างสุด (เขียว+ไพ่), aggressor ส้ม, dealer button ----
+  const SLOTS={1:[[50,55]],2:[[50,80],[50,15]],3:[[50,83],[16,30],[84,30]],
+    4:[[50,85],[14,42],[50,17],[86,42]],5:[[50,86],[12,52],[27,16],[73,16],[88,52]],
+    6:[[50,86],[11,54],[25,17],[50,13],[75,17],[89,54]]};
+  function buildSeats(spot, heroPos, eng, chosen){
+    const seats=$('seats'); seats.innerHTML='';
+    const info=handInfo(spot,heroPos,eng);
+    let players=(spot.stacks&&spot.stacks.length)?spot.stacks.map(([p,bb])=>({pos:p,stack:bb})):[{pos:heroPos,stack:parseFloat(spot.stack)||0}];
+    const hi=players.findIndex(p=>p.pos===heroPos);
+    if(hi>0) players=[players[hi],...players.slice(0,hi),...players.slice(hi+1)];
+    const n=Math.min(players.length,6), slots=SLOTS[n]||SLOTS[6];
+    players.slice(0,n).forEach((pl,i)=>{
+      const [x,y]=slots[i], isHero=pl.pos===heroPos;
+      const seat=document.createElement('div');
+      seat.className='seat'+(isHero?' hero':'')+((pl.pos===info.aggressor&&!isHero)?' agg':'')+(info.folded[pl.pos]?' folded':'');
+      seat.style.left=x+'%'; seat.style.top=y+'%';
+      const remain=(eng.ok&&info.committed[pl.pos]!=null)?pl.stack-info.committed[pl.pos]:pl.stack;
+      if(isHero){ const hc=document.createElement('div'); hc.className='hcards'; spot.hero.forEach(c=>hc.appendChild(cardEl(c,true))); seat.appendChild(hc); }
+      const ring=document.createElement('div'); ring.className='ring';
+      ring.innerHTML=`<b>${pl.pos}</b><span>${fmtBB(remain)}bb</span>`;
+      if(pl.pos==='BTN'){ const d=document.createElement('div'); d.className='dealer'; d.textContent='D'; ring.appendChild(d); }
+      seat.appendChild(ring);
+      const la=info.last[pl.pos];
+      if(isHero && chosen==null){ const c=document.createElement('div'); c.className='sact now'; c.textContent='ตาคุณ'; seat.appendChild(c); }
+      else if(la){ const c=document.createElement('div'); c.className='sact '+(ACT_CLASS[la.a]||''); c.textContent=(ACT_LABEL[la.a]||la.a)+(la.amt?' '+la.amt:''); seat.appendChild(c); }
+      seats.appendChild(seat);
+    });
   }
 
   function renderStreets(spot){
@@ -378,17 +455,6 @@
   $('back').onclick  = goBack;
   $('sheetGrab').onclick = peekSheet;   // ลากที่จับลง = ย่อเพื่อดูมือ
   $('peekBtn').onclick    = reopenSheet; // ปุ่มลอย = เปิดเฉลยกลับมา
-
-  document.querySelectorAll('.chip').forEach(c=>{
-    c.onclick = ()=>{
-      document.querySelectorAll('.chip').forEach(x=>x.classList.remove('on'));
-      c.classList.add('on');
-      filter = c.dataset.f;
-      history = []; pos = -1;
-      refillQueue();
-      gotoNew();
-    };
-  });
 
   // ============================================================
   //   "ทำไม? เจาะลึก" toggle  +  AI chat (Claude API)
@@ -578,10 +644,6 @@
       queue   = Array.isArray(sess.queue) ? sess.queue : [];
       history = sess.history;
       pos     = sess.pos;
-      // sync filter chip UI
-      document.querySelectorAll('.chip').forEach(c=>{
-        c.classList.toggle('on', c.dataset.f === filter);
-      });
       goTo(pos);   // วาดมือเดิม + สถานะที่ตอบไปแล้ว
       return;
     }
