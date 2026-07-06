@@ -214,20 +214,17 @@
     return {stackMap,last,committed,folded,aggressor,flat};
   }
 
-  // ---- กล่องเดียว: บริบท (ICM state หรือ ตำแหน่ง·สเตจ·สแต็ก) + คำถาม ----
+  // ---- กล่องเดียว ข้อความเดียว: badge สถานการณ์สั้นๆ (ICM/สเตจสำคัญ) + คำถาม ----
   function buildPrompt(spot, heroPos){
-    const picm=$('picm'), pq=$('pq');
+    let badge='';
     if(spot.icmState){
-      picm.style.display='block'; picm.className='picm icm'; picm.innerHTML=spot.icmState;
-    } else {
-      const vil=(spot.stacks||[]).map(([p])=>p).filter(p=>p!==heroPos);
-      const bits=[`<b>${heroPos}</b>`+(vil.length?` vs ${vil.join('/')}`:'')];
-      if(spot.stage) bits.push(spot.stage);
-      if(spot.stack) bits.push(spot.stack);
-      if(spot.step) bits.push('ขั้น '+spot.step);
-      picm.style.display='block'; picm.className='picm ctx'; picm.innerHTML=bits.join(' · ');
+      // ดึงหัวข้อสั้นจาก icmState (ท่อนก่อน '·' แรก) เช่น "🫧 BUBBLE" — ตัดประโยคยาวที่ซ้ำกับคำถามทิ้ง
+      const head=spot.icmState.split('·')[0].replace(/<[^>]+>/g,'').trim();
+      if(head) badge=`<span class="qbadge">${head}</span>`;
+    } else if(spot.stage && /Final|Bubble|Heads|Satellite/i.test(spot.stage)){
+      badge=`<span class="qbadge">${spot.stage}</span>`;
     }
-    pq.innerHTML=`<span class="tdot"></span><span>${spot.q}</span>`;
+    $('pq').innerHTML=`<span class="tdot"></span><span>${badge}${spot.q}</span>`;
   }
 
   // ---- top strip: ไล่ลำดับ action ทั้งมือ + street separator ----
