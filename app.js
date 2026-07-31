@@ -18,10 +18,11 @@
   let queue = [];
   let history = [];   // [{id, chosen}]  ลำดับมือที่เล่นไปแล้ว
   let pos = -1;       // ตำแหน่งปัจจุบันใน history
+  let mode = 'mtt';
 
   // ---- persisted session (จำมือปัจจุบันข้าม refresh) ----
   const SS = 'bigblind_session_v1';
-  function saveSession(){ try{ localStorage.setItem(SS, JSON.stringify({filter, queue, history, pos})); }catch(e){} }
+  function saveSession(){ try{ localStorage.setItem(SS, JSON.stringify({filter, mode, queue, history, pos})); }catch(e){} }
   function loadSession(){ try{ return JSON.parse(localStorage.getItem(SS)); }catch(e){ return null; } }
 
   // ===DISTRACTOR-START=== (audit.js โหลดช่วงนี้ไปตรวจว่า 4 ตัวเลือกทุก spot ถูกกติกา — แก้แล้วรัน node audit.js)
@@ -82,8 +83,9 @@
 
   // ---- pick next spot (avoid repeats until pool exhausted) ----
   // hidden:true = middle/last step ของมือต่อเนื่อง — ห้ามโผล่เป็นจุดเริ่ม (เข้าได้ผ่าน nextSpotId เท่านั้น)
+  function allSpots(){ return mode==='cash' ? CASH_SPOTS : SPOTS; }
   function pool(){
-    return SPOTS.filter(s => (filter==='all' || s.cat===filter) && !s.hidden);
+    return allSpots().filter(s => (filter==='all' || s.cat===filter) && !s.hidden);
   }
   function refillQueue(){
     queue = pool().map(s=>s.id);
@@ -95,7 +97,7 @@
     // avoid immediate repeat of current
     let id = queue.shift();
     if(current && id===current.id && queue.length){ queue.push(id); id = queue.shift(); }
-    return SPOTS.find(s=>s.id===id);
+    return allSpots().find(s=>s.id===id);
   }
 
   // ---- render a spot ---- (chosen=null คือยังไม่ตอบ, มีค่าคือโหมดทบทวน)
@@ -432,19 +434,19 @@
   function goTo(p){
     pos = p;
     const rec = history[pos];
-    render(SPOTS.find(x=>x.id===rec.id), rec.chosen);
+    render(allSpots().find(x=>x.id===rec.id), rec.chosen);
     saveSession();
   }
   function goForward(){
     // ถ้า spot ปัจจุบันมี nextSpotId และเรา "ตอบไม่ใช่ fold" → ไปต่อขั้นถัดไปของ hand เดิม
     if(pos >= 0 && pos < history.length){
       const rec = history[pos];
-      const cur = SPOTS.find(s=>s.id===rec.id);
+      const cur = allSpots().find(s=>s.id===rec.id);
       if(cur && cur.nextSpotId && rec.chosen != null){
         const chose = cur.opts[rec.chosen];
         const folded = chose && chose.k === 'fold';
         if(!folded){
-          const nxt = SPOTS.find(s=>s.id===cur.nextSpotId);
+          const nxt = allSpots().find(s=>s.id===cur.nextSpotId);
           if(nxt){
             history = history.slice(0, pos+1);
             history.push({id:nxt.id, chosen:null});
@@ -646,18 +648,36 @@
 
   // ---- boot ----
   updateStats();
+  document.querySelectorAll('.mchip').forEach(c=>{
+    c.onclick = ()=>{
+      document.querySelectorAll('.mchip').forEach(x=>x.classList.remove('on'));
+      c.classList.add('on');
+      mode = c.dataset.m;
+      history = []; pos = -1;
+      refillQueue();
+      gotoNew();
+      saveSession();
+    };
+  });
+
   (function boot(){
     const sess = loadSession();
-    // restore เฉพาะเมื่อ session ใช้ได้และมีมือค้างอยู่จริง
     if(sess && Array.isArray(sess.history) && sess.history.length && typeof sess.pos==='number'
-       && sess.pos>=0 && sess.pos < sess.history.length
-       && SPOTS.find(x=>x.id === sess.history[sess.pos].id)){
-      filter  = sess.filter || 'all';
-      queue   = Array.isArray(sess.queue) ? sess.queue : [];
-      history = sess.history;
-      pos     = sess.pos;
-      goTo(pos);   // วาดมือเดิม + สถานะที่ตอบไปแล้ว
-      return;
+       && sess.pos>=0 && sess.pos < sess.history.length){
+      // restore mode first so allSpots() uses the correct array
+      mode = sess.mode || 'mtt';
+      if(allSpots().find(x=>x.id === sess.history[sess.pos].id)){
+        filter  = sess.filter || 'all';
+        queue   = Array.isArray(sess.queue) ? sess.queue : [];
+        history = sess.history;
+        pos     = sess.pos;
+        document.querySelectorAll('.mchip').forEach(c=>{
+          c.classList.toggle('on', c.dataset.m === mode);
+        });
+        goTo(pos);
+        return;
+      }
+      mode = 'mtt';
     }
     refillQueue();
     gotoNew();
