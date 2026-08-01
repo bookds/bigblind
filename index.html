@@ -45,10 +45,12 @@
   .stat.acc b{color:var(--accent)}
 
   /* ---------- Mode chips ---------- */
-  .modes{display:flex; gap:6px; margin-bottom:6px}
+  .modes{display:flex; gap:6px; margin-bottom:4px}
   .mchip{flex:1; text-align:center; font-size:13px; font-weight:700; padding:7px; border-radius:10px;
     background:rgba(0,0,0,.3); border:1px solid var(--line); color:var(--muted); transition:.15s}
   .mchip.on{background:#2a5a35; color:#a8f0bd; border-color:#3a7a45}
+  .handcnt{font-size:11px; color:var(--muted); text-align:right; margin-bottom:4px; min-height:15px; padding-right:2px}
+  .handcnt b{color:#c3ccc7}
 
   /* ---------- Top action strip (ไล่ลำดับทั้งมือในแถวเดียว) ---------- */
   .strip{display:flex; gap:5px; overflow-x:auto; padding:1px 0 7px; margin-bottom:2px;
@@ -343,6 +345,7 @@
     <div class="mchip on" data-m="mtt">🏆 MTT</div>
     <div class="mchip" data-m="cash">💵 Cash</div>
   </div>
+  <div class="handcnt" id="handCount"></div>
   <div class="strip" id="strip"></div>
 
   <div class="felt" id="felt">
@@ -409,8 +412,8 @@
   </div>
 </div>
 
-<script src="spots_cash.js?v=1"></script>
+<script src="spots_cash.js?v=2"></script>
 <script src="spots.js?v=17"></script>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

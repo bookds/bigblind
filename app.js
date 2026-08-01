@@ -131,7 +131,7 @@
       act.appendChild(b);
     });
 
-    $('hint').textContent = spot.cat==='preflop' ? 'Preflop — คิดถึง position & stack' : 'Postflop — คิดถึง range & board texture';
+    $('hint').textContent = spot.hidden ? '🔗 มือต่อเนื่อง — ตัดสินใจ street ถัดไป' : (spot.cat==='preflop' ? 'Preflop — คิดถึง position & stack' : 'Postflop — คิดถึง range & board texture');
     if(chosen!=null){ markAnswer(spot, chosen); } else { closeSheet(); }
     updateStats(); updateNav();
   }
@@ -353,6 +353,7 @@
 
     markAnswer(spot, idx);
     updateStats();
+    updateNav();
     saveSession();
     if(navigator.vibrate) navigator.vibrate(isOk?20:[10,40,10]);
   }
@@ -409,10 +410,18 @@
   function reopenSheet(){ $('sheet').classList.add('up'); $('scrim').classList.add('up'); $('peekBtn').classList.remove('show'); }
 
   // ---- stats UI ----
+  function updateHandCount(){
+    const el = $('handCount');
+    if(!el) return;
+    const poolSize = pool().length;
+    const played = history.filter(h => h.chosen != null).length;
+    el.innerHTML = `คลัง <b>${poolSize}</b> · เล่น <b>${played}</b> ครั้ง`;
+  }
   function updateStats(){
     $('sStreak').textContent = stats.streak;
     $('sCount').textContent = stats.total;
     $('sAcc').textContent = stats.total ? Math.round(stats.correct/stats.total*100)+'%' : '—';
+    updateHandCount();
   }
 
   // ---- navigation ----
@@ -421,7 +430,25 @@
     $('back').disabled = atStart;
     $('prev').disabled = atStart;
     const last = pos >= history.length-1;
-    $('next').textContent = last ? 'มือถัดไป ▶' : 'ถัดไป ▶';
+    let nextText = last ? 'มือถัดไป ▶' : 'ถัดไป ▶';
+    // Show continuation label when current answered spot has a chain
+    if(last && pos >= 0){
+      const rec = history[pos];
+      const cur = rec ? allSpots().find(s=>s.id===rec.id) : null;
+      if(cur && cur.nextSpotId && rec.chosen != null){
+        const chose = cur.opts[rec.chosen];
+        if(chose && chose.k !== 'fold'){
+          const nxt = allSpots().find(s=>s.id===cur.nextSpotId);
+          if(nxt){
+            const streets = nxt.streets||[];
+            const lastSt = streets[streets.length-1];
+            const sname = (lastSt && lastSt.name) || 'ถัดไป';
+            nextText = `ดู ${sname} ▶`;
+          }
+        }
+      }
+    }
+    $('next').textContent = nextText;
   }
   function gotoNew(){
     const s = nextSpot();
