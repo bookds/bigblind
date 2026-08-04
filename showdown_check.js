@@ -110,19 +110,43 @@ function report(boardStr, heroStr, label){
   return a;
 }
 
+// hero vs ไพ่ที่เปิด (reveal) — บอกตรงๆ ว่าใครชนะ ไม่ต้องเชื่อข้อความในเฉลย
+function showdownVs(board, hero, villain){
+  const h = best7([...board, ...hero].map(parse));
+  const v = best7([...board, ...villain].map(parse));
+  const d = cmp(h, v);
+  return { result: d>0 ? 'HERO' : d<0 ? 'VILLAIN' : 'CHOP', hero: describe(h), villain: describe(v) };
+}
+
 // ---- CLI ----
 const args = process.argv.slice(2);
-if(args.includes('/')){
-  const i=args.indexOf('/');
-  report(args.slice(0,i), args.slice(i+1));
-} else {
-  // ตรวจทุก river spot ใน spots.js
+if(args[0]==='reveal'){
+  // ตรวจทุก spot ที่มี reveal + board ครบ 5 ใบ ว่า "ใครชนะจริง" ตรงกับที่ note บอกไหม
   const fs=require('fs');
   let src=fs.readFileSync(require('path').join(__dirname,'spots.js'),'utf8').replace('const SPOTS','SPOTS');
   let SPOTS; eval(src);
-  const rivers = SPOTS.filter(s=>s.board && s.board.length===5);
+  let csrc=fs.readFileSync(require('path').join(__dirname,'spots_cash.js'),'utf8').replace('const CASH_SPOTS','CASH_SPOTS');
+  let CASH_SPOTS; eval(csrc);
+  const list=[...SPOTS,...CASH_SPOTS].filter(s=>s.reveal&&s.reveal.cards&&s.board&&s.board.length===5);
+  console.log(`ตรวจ showdown จริง ${list.length} spots (มี reveal + board ครบ):\n`);
+  list.forEach(s=>{
+    const r=showdownVs(s.board, s.hero, s.reveal.cards);
+    console.log(`${r.result==='HERO'?'🏆':r.result==='CHOP'?'=':'💀'} ${s.id.padEnd(9)} ${r.result.padEnd(8)} hero ${s.hero.join('')} = ${r.hero}  |  ${s.reveal.pos} ${s.reveal.cards.join('')} = ${r.villain}`);
+  });
+} else if(args.includes('/')){
+  const i=args.indexOf('/');
+  report(args.slice(0,i), args.slice(i+1));
+} else {
+  // ตรวจทุก river spot ใน spots.js + spots_cash.js
+  const fs=require('fs');
+  let src=fs.readFileSync(require('path').join(__dirname,'spots.js'),'utf8').replace('const SPOTS','SPOTS');
+  let SPOTS; eval(src);
+  let csrc=fs.readFileSync(require('path').join(__dirname,'spots_cash.js'),'utf8').replace('const CASH_SPOTS','CASH_SPOTS');
+  let CASH_SPOTS; eval(csrc);
+  const only = args[0];   // ออปชั่น: node showdown_check.js cg_   → กรองเฉพาะ id ที่ขึ้นต้นด้วย
+  const rivers = [...SPOTS, ...CASH_SPOTS].filter(s=>s.board && s.board.length===5 && (!only || s.id.startsWith(only)));
   console.log(`ตรวจ ${rivers.length} river spots (board ครบ 5 ใบ):`);
   rivers.forEach(s=> report(s.board, s.hero, s.id));
 }
 
-module.exports = { analyze, report };
+module.exports = { analyze, report, showdownVs };

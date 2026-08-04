@@ -8,15 +8,24 @@
   // ---- persisted stats ----
   const LS = 'bigblind_stats_v1';
   let stats = load();
-  function load(){ try{ return JSON.parse(localStorage.getItem(LS)) || fresh(); }catch(e){ return fresh(); } }
-  function fresh(){ return {streak:0, best:0, correct:0, total:0, seen:[]}; }
+  function load(){ try{ return migrate(JSON.parse(localStorage.getItem(LS)) || fresh()); }catch(e){ return fresh(); } }
+  // total = จำนวน "ข้อ" ที่ตอบ (ทุก step) | hands = จำนวน "มือ" ที่เล่นจนจบ แยกตามโหมด
+  function fresh(){ return {streak:0, best:0, correct:0, total:0, seen:[], hands:{}}; }
+  function migrate(s){ if(!s.hands || typeof s.hands!=='object') s.hands={}; return s; }
   function save(){ try{ localStorage.setItem(LS, JSON.stringify(stats)); }catch(e){} }
+  // สถิติมือต่อโหมด: played = จบไปกี่มือ (นับซ้ำได้), done = id มือในคลังที่เคยเล่นจนจบ
+  function handStats(m){
+    const k = m || mode;
+    if(!stats.hands[k]) stats.hands[k] = {played:0, done:[]};
+    if(!Array.isArray(stats.hands[k].done)) stats.hands[k].done = [];
+    return stats.hands[k];
+  }
 
   // ---- state ----
   let filter = 'all';
   let current = null;
   let queue = [];
-  let history = [];   // [{id, chosen}]  ลำดับมือที่เล่นไปแล้ว
+  let history = [];   // [{id, chosen, root}]  root = id ของ step แรกของมือนั้น (ใช้นับ "จบไปกี่มือ")
   let pos = -1;       // ตำแหน่งปัจจุบันใน history
   let mode = 'mtt';
 
@@ -219,6 +228,8 @@
   // ---- กล่องเดียว ข้อความเดียว: badge สถานการณ์สั้นๆ (ICM/สเตจสำคัญ) + คำถาม ----
   function buildPrompt(spot, heroPos){
     let badge='';
+    // มือต่อเนื่อง: บอกว่าอยู่ step ไหนของมือ (เช่น 2/4) — ให้รู้ว่ายังไม่จบมือ
+    if(spot.step) badge += `<span class="qbadge step">มือนี้ ${spot.step}</span>`;
     if(spot.icmState){
       // ดึงหัวข้อสั้นจาก icmState (ท่อนก่อน '·' แรก) เช่น "🫧 BUBBLE" — ตัดประโยคยาวที่ซ้ำกับคำถามทิ้ง
       const head=spot.icmState.split('·')[0].replace(/<[^>]+>/g,'').trim();
@@ -336,6 +347,21 @@
     $('turn').innerHTML = `<span class="tdot"></span><span>${spot.q}</span>`;
   }
 
+  // ---- นับ "มือที่เล่นจนจบ" ----
+  // มือจบเมื่อ: เราเลือก fold (ไม่มีอะไรให้เล่นต่อ) หรือ step นี้ไม่มี nextSpotId (ถึง showdown แล้ว)
+  function handEnds(spot, idx){
+    const chose = spot.opts[idx];
+    if(chose && chose.k === 'fold') return true;
+    // spot ที่ render ผ่าน prepareSpot มี opts สลับที่ — ดึง nextSpotId จากต้นฉบับ
+    const src = allSpots().find(s => s.id === spot.id);
+    return !(src && src.nextSpotId);
+  }
+  function recordHandDone(rootId){
+    const h = handStats();
+    h.played++;
+    if(rootId && h.done.indexOf(rootId) < 0) h.done.push(rootId);
+  }
+
   // ---- choose / grade ----
   function choose(idx){
     const rec = history[pos];
@@ -345,10 +371,11 @@
     const okSet = new Set([spot.best, ...(spot.ok||[])]);
     const isOk = okSet.has(idx);
 
-    // stats (นับครั้งเดียวต่อมือ)
+    // stats (นับครั้งเดียวต่อ step)
     stats.total++;
     if(isOk){ stats.correct++; stats.streak++; if(stats.streak>stats.best) stats.best=stats.streak; }
     else { stats.streak=0; }
+    if(rec && handEnds(spot, idx)) recordHandDone(rec.root || spot.id);
     save();
 
     markAnswer(spot, idx);
@@ -409,10 +436,31 @@
   function reopenSheet(){ $('sheet').classList.add('up'); $('scrim').classList.add('up'); $('peekBtn').classList.remove('show'); }
 
   // ---- stats UI ----
+  const MODE_LABEL = {mtt:'🏆 MTT', cash:'💵 Cash'};
   function updateStats(){
+    const h = handStats();
     $('sStreak').textContent = stats.streak;
-    $('sCount').textContent = stats.total;
+    $('sCount').textContent = h.played;                  // จำนวนมือที่เล่นจนจบ (fold หรือ showdown)
     $('sAcc').textContent = stats.total ? Math.round(stats.correct/stats.total*100)+'%' : '—';
+    updateLib();
+  }
+  // แถบคลัง: มีกี่มือให้เล่น / เล่นจบไปแล้วกี่มือ / มือนี้อยู่ step ไหน
+  function updateLib(){
+    const el = $('libbar'); if(!el) return;
+    const lib = pool();                                   // มือที่เริ่มเล่นได้ (ไม่นับ step กลางมือ)
+    const total = lib.length;
+    const libIds = new Set(lib.map(s=>s.id));
+    const h = handStats();
+    const covered = h.done.filter(id => libIds.has(id)).length;
+    const pct = total ? Math.round(covered/total*100) : 0;
+    el.innerHTML =
+      `<span>${MODE_LABEL[mode]||mode}</span><span class="sep">·</span>` +
+      `<span>คลัง <b>${total}</b> มือ</span>` +
+      `<span class="sep">·</span><span>เล่นจบ <b>${h.played}</b> มือ</span>` +
+      `<span class="sep">·</span><span>ครบ <b>${covered}/${total}</b></span>` +
+      `<span class="prog" title="${pct}%"><i style="width:${pct}%"></i></span>` +
+      `<span class="sep">·</span><span>ตอบ <b>${stats.total}</b> ข้อ</span>`;
+    el.title = `${MODE_LABEL[mode]||mode}: ${total} มือในคลัง (${allSpots().length} จุดตัดสินใจรวม step ย่อย) · เล่นจบไปแล้ว ${h.played} มือ · เล่นครบทุก street แล้ว ${covered} จาก ${total} มือ`;
   }
 
   // ---- navigation ----
@@ -426,7 +474,7 @@
   function gotoNew(){
     const s = nextSpot();
     history = history.slice(0, pos+1);   // ตัด forward ทิ้งเมื่อแตกแขนงใหม่
-    history.push({id:s.id, chosen:null});
+    history.push({id:s.id, chosen:null, root:s.id});   // มือใหม่ → ตัวเองคือ root
     pos = history.length-1;
     render(s, null);
     saveSession();
@@ -443,13 +491,14 @@
       const rec = history[pos];
       const cur = allSpots().find(s=>s.id===rec.id);
       if(cur && cur.nextSpotId && rec.chosen != null){
-        const chose = cur.opts[rec.chosen];
+        // rec.chosen เป็น index ของ opts ที่ "สลับที่แล้ว" — ต้องอ่านจาก prepareSpot ไม่ใช่ต้นฉบับ
+        const chose = prepareSpot(cur).opts[rec.chosen];
         const folded = chose && chose.k === 'fold';
         if(!folded){
           const nxt = allSpots().find(s=>s.id===cur.nextSpotId);
           if(nxt){
             history = history.slice(0, pos+1);
-            history.push({id:nxt.id, chosen:null});
+            history.push({id:nxt.id, chosen:null, root:rec.root || cur.id});   // step ต่อของมือเดิม
             pos = history.length-1;
             render(nxt, null);
             saveSession();
@@ -670,6 +719,8 @@
         filter  = sess.filter || 'all';
         queue   = Array.isArray(sess.queue) ? sess.queue : [];
         history = sess.history;
+        // session เก่ายังไม่มี root — เติมให้ (มือละ step เดียว) กันการนับมือเพี้ยน
+        history.forEach(r=>{ if(!r.root) r.root = r.id; });
         pos     = sess.pos;
         document.querySelectorAll('.mchip').forEach(c=>{
           c.classList.toggle('on', c.dataset.m === mode);

@@ -12,7 +12,11 @@
    ============================================================ */
 const fs=require('fs'), path=require('path');
 let spotsSrc=fs.readFileSync(path.join(__dirname,'spots.js'),'utf8').replace('const SPOTS','SPOTS');
-let SPOTS; eval(spotsSrc);
+let MTT; eval(spotsSrc.replace('SPOTS =','MTT ='));
+let cashSrc=fs.readFileSync(path.join(__dirname,'spots_cash.js'),'utf8').replace('const CASH_SPOTS','CASH_SPOTS');
+let CASH_SPOTS; eval(cashSrc);
+// ตรวจรวมทั้งสองคลัง (id คนละ namespace: MTT ไม่มี prefix / Cash = cg_*)
+const SPOTS=[...MTT, ...CASH_SPOTS];
 const byId={}; SPOTS.forEach(s=>byId[s.id]=s);
 const appSrc=fs.readFileSync(path.join(__dirname,'app.js'),'utf8');
 const m=appSrc.match(/\/\/ ===POT-ENGINE-START===[\s\S]*?\/\/ ===POT-ENGINE-END===/);
@@ -126,11 +130,31 @@ SPOTS.filter(s=>s.nextSpotId).forEach(s=>{
   // hero action ก่อนหน้าใน step ถัดไป ต้องเป็น best ของ step ก่อน (ไลน์ canonical, ไม่ใช่ fold)
   const bestAct=s.opts[s.best].k;
   if(bestAct==='fold') add(s.id,'WARN',`step มี nextSpotId แต่ best = fold (จะไม่มีวันไปต่อ)`);
+  // pot ต้องไม่หด (street ถัดไปมีแต่โต)
+  if(nx.pot < s.pot) add(nx.id,'ERR',`pot หดจาก step ก่อน (${s.pot} → ${nx.pot})`);
+  // step ถัดไปต้อง hidden — ไม่งั้นจะโผล่เป็นจุดเริ่มมือใหม่กลางมือ
+  if(!nx.hidden) add(nx.id,'ERR',`เป็น step กลางมือ (ถูกชี้จาก ${s.id}) แต่ไม่ได้ตั้ง hidden:true`);
 });
+// hidden ที่ไม่มีใครชี้มา = มือที่เข้าไม่ถึงตลอดกาล
+const pointed=new Set(SPOTS.filter(s=>s.nextSpotId).map(s=>s.nextSpotId));
+SPOTS.filter(s=>s.hidden && !pointed.has(s.id)).forEach(s=> add(s.id,'ERR',`hidden:true แต่ไม่มี nextSpotId ชี้มา (เข้าไม่ถึง)`));
+
+// --- 9. สรุปมือต่อเนื่อง ต่อคลัง ---
+function chainReport(label, list){
+  const local={}; list.forEach(s=>local[s.id]=s);
+  const roots=list.filter(s=>!s.hidden);
+  const walk=(s,seen)=>{ let n=1; let cur=s; while(cur.nextSpotId && local[cur.nextSpotId] && !seen.has(cur.nextSpotId)){ seen.add(cur.nextSpotId); cur=local[cur.nextSpotId]; n++; } return n; };
+  const lens=roots.map(r=>walk(r,new Set([r.id])));
+  const multi=lens.filter(n=>n>1).length;
+  const steps=lens.reduce((a,b)=>a+b,0);
+  console.log(`${label}: ${list.length} spots · ${roots.length} มือในคลัง · ต่อเนื่องหลาย street ${multi} มือ (${Math.round(multi/roots.length*100)}%) · เฉลี่ย ${(steps/roots.length).toFixed(1)} step/มือ`);
+}
 
 // --- รายงาน ---
 const errs=issues.filter(i=>i.sev==='ERR'), warns=issues.filter(i=>i.sev==='WARN');
-console.log(`ตรวจ ${SPOTS.length} spots → ERROR ${errs.length}, WARNING ${warns.length}\n`);
+chainReport('MTT  (spots.js)     ', MTT);
+chainReport('Cash (spots_cash.js)', CASH_SPOTS);
+console.log(`\nตรวจ ${SPOTS.length} spots → ERROR ${errs.length}, WARNING ${warns.length}\n`);
 if(errs.length){ console.log('=== ERRORS (ต้องแก้) ==='); errs.forEach(i=>console.log(`  ✗ [${i.id}] ${i.msg}`)); console.log(); }
 if(warns.length){ console.log('=== WARNINGS (ตรวจดู) ==='); warns.forEach(i=>console.log(`  ⚠ [${i.id}] ${i.msg}`)); }
 if(!errs.length && !warns.length) console.log('✓ ไม่พบปัญหา');
