@@ -50,6 +50,17 @@
     background:rgba(0,0,0,.3); border:1px solid var(--line); color:var(--muted); transition:.15s}
   .mchip.on{background:#2a5a35; color:#a8f0bd; border-color:#3a7a45}
 
+  /* ---------- Library / progress bar ---------- */
+  .libbar{display:flex; align-items:center; gap:5px; font-size:11px; color:var(--muted);
+    background:rgba(0,0,0,.24); border:1px solid var(--line); border-radius:10px;
+    padding:5px 9px; margin-bottom:6px; white-space:nowrap; overflow-x:auto; scrollbar-width:none}
+  .libbar::-webkit-scrollbar{display:none}
+  .libbar b{color:var(--ink); font-weight:800}
+  .libbar .sep{opacity:.35}
+  .libbar .prog{flex:0 0 34px; height:5px; border-radius:3px; background:rgba(255,255,255,.09); overflow:hidden}
+  .libbar .prog i{display:block; height:100%; background:linear-gradient(90deg,#2ecc71,#8ee6a8); border-radius:3px; transition:width .3s}
+  .libbar .stepnow{color:var(--gold); font-weight:800}
+
   /* ---------- Top action strip (ไล่ลำดับทั้งมือในแถวเดียว) ---------- */
   .strip{display:flex; gap:5px; overflow-x:auto; padding:1px 0 7px; margin-bottom:2px;
     -webkit-overflow-scrolling:touch; scrollbar-width:none}
@@ -191,6 +202,7 @@
   .qbadge{display:inline-block; font-size:11px; font-weight:800; padding:1px 7px; border-radius:6px;
     margin-right:7px; letter-spacing:.3px; background:rgba(255,176,32,.18); color:#ffdca0;
     border:1px solid rgba(255,176,32,.42); vertical-align:middle; white-space:nowrap}
+  .qbadge.step{background:rgba(46,204,113,.16); color:#a8f0bd; border-color:rgba(46,204,113,.42)}
   .pq{display:flex; gap:8px; align-items:flex-start; padding:10px 12px;
     font-size:15px; font-weight:700; color:var(--gold); line-height:1.55}
   .pq .tdot{flex:0 0 auto; width:9px; height:9px; border-radius:50%; background:var(--gold); margin-top:5px;
@@ -343,6 +355,7 @@
     <div class="mchip on" data-m="mtt">🏆 MTT</div>
     <div class="mchip" data-m="cash">💵 Cash</div>
   </div>
+  <div class="libbar" id="libbar"></div>
   <div class="strip" id="strip"></div>
 
   <div class="felt" id="felt">
