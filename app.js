@@ -35,10 +35,19 @@
 
   function prepareSpot(spot){
     const rand = seededRand(hashId(spot.id));
+    // ชิปที่ hero เหลือจริง ณ จุดตัดสินใจ — ใช้ "แคป" ขนาดของตัวเลือกลวงไม่ให้เกินกอง (ผิดกติกา)
+    // ใช้เฉพาะเมื่อ replay เชื่อถือได้ (pot ตรงกับ action) — spot เก่าที่ยอดไม่ตรงใช้ค่าเดิม
+    let left = Infinity, streetCommit = 0;
+    if(typeof potEngine === 'function'){
+      const e = potEngine(spot);
+      if(e.ok && isFinite(e.heroLeft) && e.heroLeft > 0){ left = e.heroLeft; streetCommit = e.heroCommit; }
+    }
+    const maxRaiseTo = left + streetCommit;    // ยอด "raise to" สูงสุดที่ทำได้ (= all-in พอดี)
     // ตัวเลือกลวงต้อง "ทำได้จริงในสถานการณ์นั้น" — แยก 3 กรณี:
     //   facing a bet (toCall>0) → Fold / Call / Raise / All-in
     //   postflop, ตาเราก่อน ไม่มีใครเบท → Check / Bet / All-in  (ห้าม Fold: ไม่มีอะไรให้พับ)
     //   preflop เปิดเอง (เจอแค่ blinds)  → Fold / Raise / Limp / All-in  (ห้าม Bet/Check)
+    // ทุกขนาดต้อง ≤ ชิปที่เหลือ ถ้าเกิน = ตัดทิ้ง (All-in ครอบคลุมอยู่แล้ว)
     function pool(opts){
       const L = new Set(opts.map(o=>o.label));
       const has = (...ls)=>ls.some(l=>L.has(l));
@@ -46,17 +55,22 @@
       const d = [];
       if(spot.toCall){
         if(!has('Fold')) d.push({k:'fold', label:'Fold'});
-        if(!has('Call','Call all-in')) d.push({k:'call', label:'Call', sub:spot.toCall+'bb'});
-        if(!has('Raise','3-Bet','4-Bet','Check-Raise','Squeeze','Raise/Jam'))
-          d.push({k:'raise', label:'Raise', sub:+(spot.toCall*3).toFixed(1)+'bb'});
+        if(!has('Call','Call all-in')) d.push({k:'call', label:'Call', sub:Math.min(spot.toCall,left)+'bb'});
+        if(!has('Raise','3-Bet','4-Bet','Check-Raise','Squeeze','Raise/Jam')){
+          const to = +(spot.toCall*3).toFixed(1);
+          if(to < maxRaiseTo) d.push({k:'raise', label:'Raise', sub:to+'bb'});
+        }
         if(!has('All-in')) d.push({k:'shove', label:'All-in'});
       } else if(post){
         if(!has('Check')) d.push({k:'check', label:'Check'});
-        if(!has('Bet','C-bet','Lead','Donk','Donk Bet')) d.push({k:'raise', label:'Bet', sub:'½ pot'});
+        if(!has('Bet','C-bet','Lead','Donk','Donk Bet')){
+          const half = +(spot.pot/2).toFixed(1);
+          if(half < left) d.push({k:'raise', label:'Bet', sub:'½ pot'});
+        }
         if(!has('All-in')) d.push({k:'shove', label:'All-in'});
       } else {
         if(!has('Fold')) d.push({k:'fold', label:'Fold'});
-        if(!has('Raise','3-Bet','Min-raise')) d.push({k:'raise', label:'Raise', sub:'2.2bb'});
+        if(!has('Raise','3-Bet','Min-raise')){ if(2.2 < maxRaiseTo) d.push({k:'raise', label:'Raise', sub:'2.2bb'}); }
         if(!has('Limp','Call')) d.push({k:'call', label:'Limp'});
         if(!has('All-in')) d.push({k:'shove', label:'All-in'});
       }
@@ -179,9 +193,15 @@
       });
       rowsPerStreet.push(rows);
     });
+    // ชิปตั้งต้นของ hero (จาก stacks ถ้ามี ไม่งั้นจาก field stack เช่น '100bb')
+    let heroStack = parseFloat(spot.stack) || 0;
+    (spot.stacks||[]).forEach(([p,bb])=>{ if(p===heroPos) heroStack = bb; });
     return { startPots, rowsPerStreet,
              ok: Math.abs(pot - (spot.pot||0)) <= 0.6,    // pot field ตรงกับ action → เชื่อถือได้
              finalPot:+pot.toFixed(2),
+             heroStack,
+             heroCommit:+(commit[heroPos]||0).toFixed(2),           // hero ลงไปแล้วเท่าไรใน street นี้
+             heroLeft:+(heroStack-(total[heroPos]||0)).toFixed(2),  // ชิปเหลือหลัง action ที่ผ่านมา
              heroToCall:+Math.max(0, curBet-(commit[heroPos]||0)).toFixed(2) };  // hero ค้างจ่ายเท่าไร
   }
   // ===POT-ENGINE-END===
@@ -413,9 +433,10 @@
   function updateHandCount(){
     const el = $('handCount');
     if(!el) return;
-    const poolSize = pool().length;
+    const hands = pool().length;                                                  // จุดเริ่มมือ (ไม่นับ step ที่ hidden)
+    const steps = allSpots().filter(s => filter==='all' || s.cat===filter).length; // จุดตัดสินใจทั้งหมดรวม step ต่อเนื่อง
     const played = history.filter(h => h.chosen != null).length;
-    el.innerHTML = `คลัง <b>${poolSize}</b> · เล่น <b>${played}</b> ครั้ง`;
+    el.innerHTML = `คลัง <b>${hands}</b> มือ · <b>${steps}</b> จุดตัดสินใจ · เล่น <b>${played}</b>`;
   }
   function updateStats(){
     $('sStreak').textContent = stats.streak;
