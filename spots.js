@@ -2022,22 +2022,22 @@ const SPOTS = [
 {
   id:'h20c', cat:'postflop', step:'3/3', hidden:true,
   stage:'Mid Stage', stack:'55bb',
-  pot:90.5, toCall:30,
+  pot:85.5, toCall:25,
   board:['Qh','6h','2c'], hero:['Kc','Kd'], heroLine:'CO',
   stacks:[['CO',55],['BB',60]],
   streets:[
     {name:'Preflop', acts:[{pos:'UTG MP',a:'fold'},{pos:'YOU',a:'raise',amt:'2.3'},{pos:'BTN SB',a:'fold'},{pos:'BB',a:'3bet',amt:'8.5'},{pos:'YOU',a:'4bet',amt:'18'},{pos:'BB',a:'call'}]},
-    {name:'Flop', acts:[{pos:'BB',a:'check'},{pos:'YOU',a:'cbet',amt:'12'},{pos:'BB',a:'shove',amt:'42'}]}
+    {name:'Flop', acts:[{pos:'BB',a:'check'},{pos:'YOU',a:'cbet',amt:'12'},{pos:'BB',a:'shove',amt:'37'}]}
   ],
-  q:'BB <b>check-raise ALL-IN 42bb!</b> — KK ต้องจ่ายอีก 30 เข้า pot 90.5. ใจสั่นแต่... ?',
+  q:'BB <b>check-raise ALL-IN คุมกองเรา!</b> — KK ต้องจ่ายอีก 25bb (ที่เหลือทั้งกอง) เข้า pot 85.5. ใจสั่นแต่... ?',
   opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call all-in'}],
   best:1,
   reveal:{pos:'BB', cards:['Ah','4h'], note:'เปิด nut flush draw ที่พลาด<br>— KK เราชนะ'},
-  why:`<b>เฉลย: Call (เลขไม่ให้ fold)</b> — ราคา 30 เพื่อชิง 120.5 = ขอแค่ <b>25%</b>. มือเดียวที่ทำให้เราเป็นรองหนักคือ QQ (set) ซึ่งมี 3 combos — ในขณะที่ range jam ของ aggro ตรงนี้เต็มไปด้วย: A♥X♥ (nut FD ~จำนวนมาก), AQ (top pair), JJ/TT ที่จาม, AK panic
+  why:`<b>เฉลย: Call (เลขไม่ให้ fold)</b> — ราคา 25 (ทั้งกองที่เหลือ) เพื่อชิง 110.5 = ขอแค่ <b>23%</b>. มือเดียวที่ทำให้เราเป็นรองหนักคือ QQ (set) ซึ่งมี 3 combos — ในขณะที่ range jam ของ aggro ตรงนี้เต็มไปด้วย: A♥X♥ (nut FD ~จำนวนมาก), AQ (top pair), JJ/TT ที่จาม, AK panic
   <br>vs range นั้น KK มี ~65-70% — fold คือให้ความกลัวเซ็นเช็ค
-  <br><br>🏁 <b>จบมือ:</b> BB เปิด <b>A♥4♥</b> — nut flush draw (เขามี ~38%, เล่นไม่ผิดด้วย fold equity). Turn 9♦... river 7♣ — <b>หัวใจไม่มา! KK เก็บ pot ~120bb</b> เป็น big stack ของโต๊ะทันที`,
+  <br><br>🏁 <b>จบมือ:</b> BB เปิด <b>A♥4♥</b> — nut flush draw (เขามี ~38%, เล่นไม่ผิดด้วย fold equity). Turn 9♦... river 7♣ — <b>หัวใจไม่มา! KK เก็บ pot ~110bb</b> เป็น big stack ของโต๊ะทันที`,
   deep:`<b>เจาะลึก / Hand recap</b><br>
-  <b>• Math ที่ต้องคิดให้ทันใน 30 วินาที:</b> ขอ 25% → แพ้ขาดแค่ QQ (3 combos), flip-ish vs A♥X♥ (เรา ~62%), ชนะขาด AQ/JJ/TT/AK. ถ่วงน้ำหนัก → ~67% → call ห่างเส้นมาก
+  <b>• Math ที่ต้องคิดให้ทันใน 30 วินาที:</b> ขอ 23% → แพ้ขาดแค่ QQ (3 combos), flip-ish vs A♥X♥ (เรา ~62%), ชนะขาด AQ/JJ/TT/AK. ถ่วงน้ำหนัก → ~67% → call ห่างเส้นมาก
   <br><b>• ยืนยัน showdown:</b> Qh6h2c-9d-7c: KK แพ้ 143/990 (sets, two pair, 85-straight) — A4 หัวใจพลาด = A-high
   <br><b>• ทำไม 4bet pre ทำให้ตรงนี้ง่าย:</b> pot ใหญ่ตั้งแต่ pre = SPR ต่ำ = การตัดสินใจสุดท้ายเป็น "เลขล้วน" ไม่มีชั้นเชิง. มือใหญ่ชอบ pot ที่โตเร็ว
   <br><b>• ถ้าเจอ QQ:</b> ก็จ่าย — overpair vs set ใน pot SPR 1 ไม่มีใครในโลกหนีได้`

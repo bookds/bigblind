@@ -1,686 +1,885 @@
 /* ============================================================
-   BigBlind — Cash Game Spot Library (6-max, 100bb default)
+   BigBlind — Cash Game Hand Library (6-max, blinds 0.5/1, 100bb)
+   ------------------------------------------------------------
+   กติกาของคลังนี้: มีแต่ "มือเต็ม" — เล่นตั้งแต่ action แรกของเราจนจบมือ
+   (showdown หรือจุดที่มือจบเพราะเราพับ) ไม่มี spot เดี่ยวลอยๆ อีกต่อไป
+     • step แรกของมือเท่านั้นที่โผล่เป็นมือใหม่ได้   → ต้องมี nextSpotId
+     • step ถัดๆ ไปต้อง hidden:true และมีพ่อแม่พอดี 1 ตัว (chain เส้นเดียว)
+     • step สุดท้ายต้องมี reveal (เปิดไพ่คู่ต่อสู้) + result ('win'/'lose'/'chop')
+       ซึ่ง audit.js จะเอาไพ่จริงไปคำนวณว่าใครชนะ — เฉลย showdown จึงผิดไม่ได้
+   ตัวเลข pot / toCall ทุก step ไล่มาจาก action จริง (ตรวจด้วย node pot_check.js)
+   ทุกตัวเลือกต้องทำได้จริงตามกติกาและ "จ่ายไหว" ด้วยชิปที่เหลือ (ตรวจด้วย node audit.js)
    ============================================================ */
 
 const CASH_SPOTS = [
 
-/* ==================== PREFLOP ==================== */
+/* ============================================================
+   มือ 1 — BTN A♥J♣ · steal → top pair → เก็บ value 3 street → SHOWDOWN ชนะ
+   ============================================================ */
 {
-  id:'cg_pf1', cat:'preflop', nextSpotId:'cg_fl1',
+  id:'cgh1a', cat:'preflop', step:'1/4', nextSpotId:'cgh1b',
   stack:'100bb',
   pot:1.5, toCall:0,
-  hero:['Ah','Jc'], heroLine:'BTN • 100bb (6-max)',
+  hero:['Ah','Jc'], heroLine:'BTN • 100bb',
   stacks:[['BTN',100],['SB',100],['BB',100]],
-  streets:[{name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'}]}],
-  q:'A♥J♣ บน BTN — ทุกคน fold มาถึงเรา จะทำอย่างไร?',
+  streets:[{name:'Preflop', note:'6-max · blinds 0.5/1 · เริ่มมือใหม่', acts:[{pos:'UTG HJ CO', a:'fold'}]}],
+  q:'A♥J♣ บน BTN — fold มาถึงเรา เหลือแค่ SB/BB. เปิดมือนี้ยังไง?',
   opts:[{k:'fold',label:'Fold'},{k:'raise',label:'Raise',sub:'2.5bb'}],
   best:1,
-  why:`<b>เฉลย: Raise</b> — AJo บน BTN เป็น open ที่ชัดเจน BTN opening range ~45% รวม AJo ทุก combo
-  <br>มีแค่ SB/BB เหลือ และเรามี <span class="k">position</span> ตลอดเกม postflop ถ้าโดน call
-  <br><b>• Range SB/BB:</b> defend range ของ BB กว้าง (~35-40%) ดังนั้นเราจะโดน call และ OOP ต่อกัน — แต่ AJo แข็งพอและ BTN position ช่วยชดเชย`,
+  why:`<b>เฉลย: Raise 2.5bb</b> — BTN เป็นตำแหน่งที่ทำเงินที่สุดบนโต๊ะ: open range ~45% และ AJo อยู่ลึกเข้าไปในนั้น
+  <br>เราจะได้ <span class="k">position</span> ทุก street ที่เหลือ และมีแค่ 2 คน (SB/BB) ที่ต้องผ่าน — <b>1.5bb ในหม้อเป็นของฟรีที่ต้องไล่เก็บ</b>
+  <br><b>• Range ที่จะเจอ:</b> BB defend กว้าง (~35-40%) → ส่วนใหญ่จบที่ heads-up postflop กับ BB ที่ range อ่อนกว่าเรา`,
   deep:`<b>เจาะลึก</b><br>
-  <b>• Range คู่ต่อสู้ (BB defend):</b> BB defend กว้างมาก vs BTN — KJo, QTo, 65s, 97s, Axs ล้วน defend ได้. AJo dominate ส่วนใหญ่ (KJ, QJ, JT) และ flip vs pairs เล็ก
-  <br><b>• ทางเลือกอื่น:</b> fold คือทิ้ง EV ฟรี AJo มี equity ดีกว่า average BTN open range
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> SB/BB เป็น 3-bet machine (>12%) → ลด size หรือ open-fold บาง combos. 9-max → AJo ใกล้ borderline จาก BTN`
+  <b>• ทำไม 2.5bb ไม่ใช่ 3bb:</b> ใน cash 6-max ออนไลน์ size 2-2.5bb จาก BTN ทำกำไรกว่า เพราะเรา open กว้าง ยอมให้ BB call เยอะได้ (เรามี position เก็บกลับ postflop)
+  <br><b>• AJo อยู่ตรงไหนใน range:</b> เป็น top ~10% — ชนะ KJ/QJ/JT/AT ที่ BB defend, เสียเปรียบแค่ AQ/AK/pairs ใหญ่
+  <br><b>• ทำไมไม่ limp:</b> limp ทำให้ BB เห็น flop ฟรี ตัด fold equity ทิ้ง และ pot เล็กเกินกว่าจะใช้ position ทำเงิน
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> BB/SB เป็น 3-bet machine (>13%) → ยัง open ได้แต่ต้องเตรียม fold vs 3-bet. โต๊ะ 9-max ก็ยัง open (BTN คือ BTN)`
 },
 {
-  id:'cg_pf2', cat:'preflop',
+  id:'cgh1b', cat:'postflop', step:'2/4', hidden:true, nextSpotId:'cgh1c',
   stack:'100bb',
-  pot:1.5, toCall:0,
-  hero:['Ad','Qc'], heroLine:'UTG • 100bb (6-max)',
-  streets:[{name:'Preflop', note:'คุณเปิดเป็นคนแรก (5 คนตามหลัง)', acts:[]}],
-  q:'A♦Q♣ จาก UTG 6-max — เปิดหรือ fold?',
-  opts:[{k:'fold',label:'Fold'},{k:'raise',label:'Raise',sub:'2.5bb'}],
-  best:1,
-  why:`<b>เฉลย: Raise</b> — AQo เป็น open ชัดเจนจาก UTG 6-max (top ~15-17% range)
-  <br>AQo อยู่ well above threshold: dominate AJ/AT/KQ/QJ, flip vs 99-JJ, เป็นรองแค่ KK/AA/AK
-  <br><b>• Range คู่ต่อสู้ 3-bet:</b> ถ้าโดน 3-bet แบบ IP (CO/BTN) จาก UTG open เราเจอ range แน่น (~QQ+, AKs) — AQo อยู่ขอบที่ต้อง fold vs 3-bet (close spot)`,
+  pot:5.5, toCall:0,
+  board:['Jd','8c','3h'], hero:['Ah','Jc'], heroLine:'BTN • 100bb',
+  stacks:[['BTN',100],['SB',100],['BB',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'UTG HJ CO',a:'fold'},{pos:'YOU',a:'raise',amt:'2.5'},{pos:'SB',a:'fold'},{pos:'BB',a:'call'}]},
+    {name:'Flop', acts:[{pos:'BB',a:'check'}]}
+  ],
+  q:'BB call → Flop J♦8♣3♥ rainbow. เราได้ <b>top pair kicker A</b>. BB check มาหาเรา — ทำไง?',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'⅓ pot'},{k:'raise',label:'Bet',sub:'¾ pot'}],
+  best:1, ok:[2],
+  why:`<b>เฉลย: Bet ⅓ pot (~2bb)</b> — board แห้งและ <span class="k">range advantage</span> เป็นของเรา: J-8-3 มี Jx/overpair ในมือ BTN มากกว่าใน BB
+  <br>ขนาดเล็กคือคำตอบเพราะ BB แทบไม่มี draw ที่ต้อง "เก็บค่าผ่านทาง" (rainbow, ไม่มี straight draw ชัด) — เราอยากให้ 8x, ต่ำๆ, และ overcard ทั้งหลาย <b>call ต่อ</b>
+  <br><b>• Range BB ที่ call:</b> 8x, pocket 44-TT, gutshot (QT/T9), Kx/Qx ที่ float — เกือบทั้งหมดจ่ายเราหลาย street`,
   deep:`<b>เจาะลึก</b><br>
-  <b>• Range คู่ต่อสู้ (3-bet vs UTG):</b> CO/BTN 3-bet vs UTG มักเป็น linear value range (QQ+, AKs, AKo บางส่วน) — AQo vs range นั้นมีประมาณ 30-35% equity เท่านั้น ถ้า stack 100bb: fold 3-bet
-  <br><b>• ทางเลือกอื่น:</b> raise แล้ว fold 3-bet ใหญ่ เป็น standard line ที่ถูกต้อง
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> 9-max UTG → AQo อยู่นอก range ของบาง player. เจอ 3-bet เล็ก (9bb) OOP → call ยากกว่า. AQs (suited) → มี equity + nut potential เพิ่ม`
+  <b>• ทำไมไม่ ¾ pot:</b> board แห้ง = equity คู่ต่อสู้ต่ำอยู่แล้ว size ใหญ่ไล่ 8x/pocket ทิ้งฟรีๆ. ⅓ ทำให้เราเบทได้ทั้ง range ด้วยความถี่สูง (~70%+) และเก็บกำไรจากมือแย่ของเขา
+  <br><b>• ทำไมไม่ check back:</b> check ให้ turn ฟรี = ปล่อยให้ overcard (K/Q) มาทำให้เราจ่ายยาก และเสีย 3 street value ของ TPTK
+  <br><b>• J-8-3 rainbow ดีกับเรายังไง:</b> BB ที่ 3-bet มือใหญ่ไปแล้ว range call จึงเป็นมือกลาง-อ่อน → เรามี nut advantage (AA/JJ/AJ/KJ) เขามีน้อย
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> ถ้า board เป็น J♠8♠3♠ หรือ J-T-9 → size ใหญ่ขึ้น (¾) เพื่อ charge draw. ถ้าเราถือ A-high เปล่าๆ → ⅓ เหมือนกันแต่เป็น bluff ที่มี backdoor`
 },
 {
-  id:'cg_pf3', cat:'preflop',
+  id:'cgh1c', cat:'postflop', step:'3/4', hidden:true, nextSpotId:'cgh1d',
+  stack:'100bb',
+  pot:9.5, toCall:0,
+  board:['Jd','8c','3h','4d'], hero:['Ah','Jc'], heroLine:'BTN • 100bb',
+  stacks:[['BTN',100],['SB',100],['BB',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'UTG HJ CO',a:'fold'},{pos:'YOU',a:'raise',amt:'2.5'},{pos:'SB',a:'fold'},{pos:'BB',a:'call'}]},
+    {name:'Flop', acts:[{pos:'BB',a:'check'},{pos:'YOU',a:'cbet',amt:'2'},{pos:'BB',a:'call'}]},
+    {name:'Turn', acts:[{pos:'BB',a:'check'}]}
+  ],
+  q:'Turn 4♦ (ไม่เปลี่ยนอะไร). BB check อีกครั้ง — pot 9.5bb เราเหลือ 95.5bb. เดินต่อยังไง?',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'½ pot'},{k:'raise',label:'Bet',sub:'¾ pot'}],
+  best:1, ok:[2],
+  why:`<b>เฉลย: Bet ½ pot (~5bb)</b> — turn brick ไม่เปลี่ยน range ใคร แต่ range ของ BB <b>แคบลงแล้ว</b> หลัง call flop: 8x, pocket กลาง, gutshot
+  <br>ตอนนี้ขยับ size ขึ้นได้ (⅓ → ½) เพราะมือที่ยัง call มีความแข็งพอจะจ่าย และเราต้องเริ่ม <span class="k">build pot</span> ให้ river เก็บได้เต็ม
+  <br><b>• สำคัญ:</b> AJ ยังต้องการ 3 street value — เช็คตาที่สองคือการทิ้งเงินให้ BB ได้ realize equity ฟรี`,
+  deep:`<b>เจาะลึก</b><br>
+  <b>• Sizing plan ทั้งมือ:</b> ⅓ → ½ → ⅓ เป็นแผน "geometric แบบผ่อน" ที่เหมาะกับ TPTK — เก็บ 3 street จาก 8x/pocket โดยไม่ไล่เขาออกกลางทาง
+  <br><b>• มือที่เราแพ้อยู่:</b> JJ/88/33/44 (set), J8s (two pair), QT ที่ตี 4-card draw ยังตามไม่ทัน — รวมกันเป็นส่วนน้อยของ range ที่ call flop
+  <br><b>• ทำไมไม่ ¾ pot:</b> ยังพอทำได้ (ok) แต่ไล่ pocket 55-77 และ gutshot ออก ทั้งที่นั่นคือแหล่ง value ของเรา
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> turn เป็น K/Q/A → เราอาจ check บ้างเพราะโดน overcard บีบ range. turn เติม flush draw → bet ⅔-¾ charge`
+},
+{
+  id:'cgh1d', cat:'postflop', step:'4/4', hidden:true,
+  stack:'100bb',
+  pot:19.5, toCall:0,
+  board:['Jd','8c','3h','4d','2c'], hero:['Ah','Jc'], heroLine:'BTN • 100bb',
+  stacks:[['BTN',100],['SB',100],['BB',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'UTG HJ CO',a:'fold'},{pos:'YOU',a:'raise',amt:'2.5'},{pos:'SB',a:'fold'},{pos:'BB',a:'call'}]},
+    {name:'Flop', acts:[{pos:'BB',a:'check'},{pos:'YOU',a:'cbet',amt:'2'},{pos:'BB',a:'call'}]},
+    {name:'Turn', acts:[{pos:'BB',a:'check'},{pos:'YOU',a:'bet',amt:'5'},{pos:'BB',a:'call'}]},
+    {name:'River', acts:[{pos:'BB',a:'check'}]}
+  ],
+  q:'River 2♣ brick — BB check เป็นตาที่ 3. เรายังถือ top pair kicker A. ปิดมือยังไง?',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'⅓ pot'},{k:'raise',label:'Bet',sub:'¾ pot'}],
+  best:1,
+  reveal:{pos:'BB', cards:['Jh','9h'], note:'call ⅓ pot แล้วเปิด J♥9♥<br>— top pair kicker แย่กว่า'},
+  result:'win',
+  why:`<b>เฉลย: Bet ⅓ pot (~6.5bb) = thin value</b> — BB check 3 ครั้ง = range เขา <b>capped</b> (ถ้ามี set/two pair ป่านนี้ต้อง raise หรือ lead แล้ว)
+  <br>มือที่ call เราได้: Jx kicker แย่กว่า (J9/JT/QJ), 8x, pocket 55-TT ที่ไม่เชื่อ. ⅓ คือขนาดที่ทำให้เขา <b>ต้อง</b> call ด้วยมือกลาง
+  <br>Check back = ทิ้งเงินฟรี ~4-5bb ทุกครั้งที่เจอสถานการณ์นี้ — นี่คือส่วนต่างระหว่างผู้เล่นชนะกับเสมอ
+  <br><br>🏁 <b>จบมือ — Showdown:</b> BB call แล้วเปิด <b>J♥9♥</b> (top pair kicker 9) — เราชนะด้วย kicker A
+  <br><span class="k">มือนี้เก็บ +14.5bb</span> · open BTN → c-bet เล็ก → build turn → thin value river`,
+  deep:`<b>เจาะลึก / สรุปมือ</b><br>
+  <b>• ทำไม ⅓ ไม่ใช่ ¾:</b> ¾ ไล่ J9/J T/8x ออกหมด เหลือแต่มือที่ชนะเรา (set/two pair) → เรา "เบทใหญ่เพื่อโดนแซง". thin value ต้องใช้ size เล็กเสมอ
+  <br><b>• Blocker ที่ช่วย:</b> เราถือ J เอง → combo Jx ของเขาลดลง แต่ที่เหลือคือ Jx kicker แย่ทั้งหมด (เราถือ A kicker สูงสุด)
+  <br><b>• ถ้าโดน check-raise river:</b> ⅓ pot ทำให้ราคา call ถูก แต่ range check-raise ตรงนี้แคบมาก (set, J8s, 65s ที่ตี straight 2-3-4-5-6) → fold ได้สบายใจ เสียแค่ 6.5
+  <br><b>• สรุปตัวเลข:</b> เริ่ม 100bb → จบ ~114.5bb. ไม่มี street ไหนที่เราเบทใหญ่เกินจำเป็น — กำไรมาจาก "เบทเล็กแต่เบททุกตา"`
+},
+
+/* ============================================================
+   มือ 2 — BB A♠5♠ · 3-bet bluff → barrel 2 street → river พลาด = ยอมพับหมัด
+   ============================================================ */
+{
+  id:'cgh2a', cat:'preflop', step:'1/4', nextSpotId:'cgh2b',
   stack:'100bb',
   pot:4, toCall:1.5,
-  hero:['9h','7h'], heroLine:'BB • 100bb',
+  hero:['As','5s'], heroLine:'BB • 100bb',
   stacks:[['BTN',100],['BB',100]],
-  streets:[{name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'BTN', a:'raise', amt:'2.5'},{pos:'SB', a:'fold'}]}],
-  q:'9♥7♥ ใน BB — BTN เปิด 2.5bb, SB fold จะทำอย่างไร?',
-  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'1.5bb'},{k:'raise',label:'3-Bet',sub:'9bb'}],
-  best:1,
-  why:`<b>เฉลย: Call</b> — 97s มี <span class="k">pot odds</span> ดีและ playability สูง
-  <br>ต้องจ่าย 1.5bb เข้า pot 5.5bb (27%) — 97s มี ~36-38% equity vs BTN wide steal range (~45%) ถ้าโดน call
-  <br><b>• Range BTN:</b> open กว้างมาก (K5s, Q7s, 54s ล้วนอยู่ใน range) — 97s เป็นต่อหรือ flip กับหลาย combo`,
+  streets:[{name:'Preflop', note:'มือใหม่ · เราอยู่ BB', acts:[{pos:'UTG HJ CO',a:'fold'},{pos:'BTN',a:'raise',amt:'2.5'},{pos:'SB',a:'fold'}]}],
+  q:'A♠5♠ ใน BB — BTN steal 2.5bb, SB fold. เราจ่ายอีก 1.5bb ได้ pot 4bb. เอายังไง?',
+  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'1.5bb'},{k:'raise',label:'3-Bet',sub:'11bb'}],
+  best:2, ok:[1],
+  why:`<b>เฉลย: 3-Bet 11bb</b> — A5s คือ <span class="k">3-bet bluff</span> อันดับต้นๆ ของเกม 6-max
+  <br><b>• Ace blocker:</b> เราถือ A → combo AA/AK/AQ ของ BTN ลดลง = เขา 4-bet ได้น้อยลง, fold บ่อยขึ้น
+  <br><b>• ถ้าโดน call ก็ไม่ตาย:</b> suited + wheel card = ตี nut flush, two pair, straight ได้ → มี equity จริงไปเล่นต่อ
+  <br><b>• ทำไมไม่ flat:</b> flat ก็ทำกำไร (ok) แต่เราต้องเล่น OOP ทั้งมือด้วยมือ A-high ที่ realize equity ยาก การเป็นฝ่ายบุกช่วยชดเชยเสียเปรียบตำแหน่ง`,
   deep:`<b>เจาะลึก</b><br>
-  <b>• Range BTN เมื่อ open 45%:</b> รวม suited connectors ทุก combo, Axs, Kxs, broadway combinations. 97s flop ได้ดีมาก: ต่อ straight (86 หรือ T8), flush (hearts), two pair — vs range กว้างของ BTN implied odds สูง
-  <br><b>• ทำไมไม่ 3-bet:</b> 97s เป็น semi-bluff 3-bet ได้ แต่ OOP ทำให้ realize equity ยาก. Call ดีกว่าเพราะใช้ implied odds
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> BTN open tight (25%) → fold (equity ลดลง, อยู่นอก calling range). BTN fold to 3bet มาก → 3-bet bluff คุ้มขึ้น`
+  <b>• ทำไม A5s ดีกว่า A9o เป็น bluff:</b> A9o ถือ blocker เหมือนกันแต่ไม่มี suited equity และ dominate โดน A-high ทุกใบที่ call. A5s ตี straight ต่ำได้ด้วย (A-2-3-4-5)
+  <br><b>• Size 11bb (~4.4x) ทำไมใหญ่:</b> 3-bet OOP ต้องใหญ่กว่า IP เพื่อ (1) ตัด pot odds ของ BTN (2) ลดจำนวนคนที่ตามมาเห็น flop (3) ทำให้ SPR ต่ำ เล่นง่ายขึ้นตอน OOP
+  <br><b>• Range BTN หลังโดน 3-bet:</b> 4-bet ~QQ+/AK, call ~55-QQ, ATs+, KQs, suited connectors — เรามี fold equity ~50%+ ทันทีจาก range steal ที่กว้าง
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> BTN fold to 3-bet < 40% (station) → เปลี่ยนไป flat ดีกว่า. BTN เป็นคน 4-bet บ่อย → A5s ยัง 3-bet ได้แต่ต้องพร้อมทิ้ง`
 },
 {
-  id:'cg_pf4', cat:'preflop',
+  id:'cgh2b', cat:'postflop', step:'2/4', hidden:true, nextSpotId:'cgh2c',
+  stack:'100bb',
+  pot:22.5, toCall:0,
+  board:['Ks','9s','4d'], hero:['As','5s'], heroLine:'BB • 100bb',
+  stacks:[['BTN',100],['BB',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'UTG HJ CO',a:'fold'},{pos:'BTN',a:'raise',amt:'2.5'},{pos:'SB',a:'fold'},{pos:'YOU',a:'3bet',amt:'11'},{pos:'BTN',a:'call'}]},
+    {name:'Flop', note:'ตาคุณ — OOP เล่นก่อน', acts:[]}
+  ],
+  q:'BTN call 3-bet → Flop K♠9♠4♦. เราได้ <b>nut flush draw</b> (A♠). pot 22.5bb — เริ่ม street ยังไง?',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'⅓ pot'},{k:'raise',label:'Bet',sub:'¾ pot'}],
+  best:1, ok:[2],
+  why:`<b>เฉลย: Bet ⅓ pot (~7.5bb)</b> — K-high คือ board ที่ดีที่สุดของคน 3-bet: <span class="k">range advantage</span> ชัด (AK/KQ/KK/AA อยู่ในมือเรา ไม่ใช่เขา)
+  <br>เราจึงเบทได้เกือบทั้ง range ด้วย size เล็ก และ A♠5♠ เป็น <b>semi-bluff ที่สมบูรณ์แบบ</b>: nut flush draw + A overcard = 12+ outs ถ้าโดน call
+  <br><b>• ทำไมเบทเล็กแทนที่จะเบทใหญ่ด้วย draw:</b> เพราะเราเบททั้ง range ด้วย size เดียว — ถ้าเบทใหญ่เฉพาะตอนมี draw คนอ่านออกทันที`,
+  deep:`<b>เจาะลึก</b><br>
+  <b>• Equity ตอนนี้:</b> 9 outs flush + 3 outs A (บางส่วนไม่สะอาด) ≈ 35-38% vs Kx — เบทแล้วโดน call ก็ยังมีอนาคต และมี fold equity จาก 55-88/QJ ที่พลาด
+  <br><b>• SPR:</b> pot 22.5, เราเหลือ 89 → SPR ~4 กำลังดีสำหรับแผน "เบท 3 street" ถ้า flush มา หรือ "barrel 2 street แล้วดูสถานการณ์" ถ้าไม่มา
+  <br><b>• Range BTN ที่ call 3-bet:</b> 55-QQ, AQ/AJs, KQs/KJs, suited connectors — Kx ของเขามีจำกัด (KK/AK ส่วนใหญ่ 4-bet ไปแล้ว)
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> board เป็น low connected (7-6-5) → range advantage หาย ควร check บ่อย. ถ้าเราถือ AA/KK → size ⅓ เหมือนกันเพื่อไม่ให้อ่านออก`
+},
+{
+  id:'cgh2c', cat:'postflop', step:'3/4', hidden:true, nextSpotId:'cgh2d',
+  stack:'100bb',
+  pot:37.5, toCall:0,
+  board:['Ks','9s','4d','2h'], hero:['As','5s'], heroLine:'BB • 100bb',
+  stacks:[['BTN',100],['BB',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'UTG HJ CO',a:'fold'},{pos:'BTN',a:'raise',amt:'2.5'},{pos:'SB',a:'fold'},{pos:'YOU',a:'3bet',amt:'11'},{pos:'BTN',a:'call'}]},
+    {name:'Flop', acts:[{pos:'YOU',a:'cbet',amt:'7.5'},{pos:'BTN',a:'call'}]},
+    {name:'Turn', note:'ตาคุณ — OOP เล่นก่อน', acts:[]}
+  ],
+  q:'BTN call flop → Turn 2♥ (brick). flush ยังไม่มา เราเหลือ 81.5bb pot 37.5bb — ยิงต่อไหม?',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'⅓ pot'},{k:'raise',label:'Bet',sub:'½ pot'}],
+  best:2, ok:[1],
+  why:`<b>เฉลย: Bet ½ pot (~19bb) = barrel ต่อ</b> — nut flush draw คือมือที่ <b>ต้อง</b> ยิง turn: เรามีทั้ง fold equity และ 9 outs สำรองถ้าโดน call
+  <br>Turn brick ไม่ช่วย range ของ BTN เลย — มือที่ float flop (QJ, JT, 77) ตอนนี้ต้องจ่ายราคาแพงขึ้นเพื่อดู river
+  <br><b>• ทำไมขยับเป็น ½:</b> เราต้องการ build pot ให้ river มีเงินพอเก็บ ถ้า flush มา และเพิ่มแรงกดดันตอน range เขาอ่อนที่สุด`,
+  deep:`<b>เจาะลึก</b><br>
+  <b>• หลักการ semi-bluff:</b> "มือที่มี equity มากที่สุดในกลุ่ม bluff คือมือที่ควรยิงต่อ" — NFD คือมือแรกในลิสต์ ส่วน QJ/JT ที่ไม่มีอะไรควร check ทิ้ง
+  <br><b>• เลขคร่าวๆ:</b> เบท 19 ชิง 37.5 → ต้องการ fold ~34% ก็คุ้มทันที และถ้าโดน call เรายังมี ~20% ตี flush ที่ river + ยังมี A-high
+  <br><b>• ทำไมไม่ ⅓ (12.5):</b> ทำได้ (ok) แต่ราคาถูกเกินไป — 77/QJ call สบาย และ pot ไม่โตพอจะทำกำไรจาก river
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> turn เป็น ♠ (flush มา) → เบท ¾ เพื่อ value. turn เป็น A → เราได้ top pair, เปลี่ยนเป็นเล่น pot control. BTN เป็น station → ลด bluff, check`
+},
+{
+  id:'cgh2d', cat:'postflop', step:'4/4', hidden:true,
+  stack:'100bb',
+  pot:75.5, toCall:0,
+  board:['Ks','9s','4d','2h','7c'], hero:['As','5s'], heroLine:'BB • 100bb',
+  stacks:[['BTN',100],['BB',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'UTG HJ CO',a:'fold'},{pos:'BTN',a:'raise',amt:'2.5'},{pos:'SB',a:'fold'},{pos:'YOU',a:'3bet',amt:'11'},{pos:'BTN',a:'call'}]},
+    {name:'Flop', acts:[{pos:'YOU',a:'cbet',amt:'7.5'},{pos:'BTN',a:'call'}]},
+    {name:'Turn', acts:[{pos:'YOU',a:'bet',amt:'19'},{pos:'BTN',a:'call'}]},
+    {name:'River', note:'ตาคุณ — OOP เล่นก่อน · เหลือ 62.5bb', acts:[]}
+  ],
+  q:'River 7♣ — <b>flush พลาด</b> เหลือแค่ A-high. pot 75.5bb เราเหลือ 62.5bb. ยิงกระสุนนัดสุดท้ายไหม?',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'⅓ pot'},{k:'raise',label:'Bet',sub:'¾ pot'},{k:'shove',label:'All-in',sub:'62.5bb'}],
+  best:0,
+  reveal:{pos:'BTN', cards:['Kh','Qd'], note:'check กลับมาแล้วเปิด K♥Q♦ (top pair)<br>— jam ไปก็โดน call'},
+  result:'lose',
+  why:`<b>เฉลย: Check (ยอมทิ้งมือ)</b> — นี่คือบทเรียนที่แพงที่สุดใน cash game: <b>รู้ว่าเมื่อไหร่ควรหยุดยิง</b>
+  <br>BTN call 3-bet → call flop → call turn บน K-high. range ที่เหลือของเขาแทบทั้งหมดคือ <span class="k">Kx</span> (KQ/KJ/KTs/K9s) และ 99/44 — <b>มือพวกนี้ไม่พับให้ river bet</b>
+  <br>เราไม่มี showdown value ก็จริง แต่การ jam 62.5bb เพื่อไล่มือที่ไม่มีวันพับ = จุดที่ผู้เล่นเสียเงินมากที่สุด
+  <br><br>🏁 <b>จบมือ:</b> เรา check, BTN check กลับ เปิด <b>K♥Q♦</b> top pair — เขาชนะ pot
+  <br><span class="k">มือนี้เสีย 37.5bb</span> · แต่ถ้า jam ต่อจะเสีย <b>100bb</b> — การพับคือกำไร 62.5bb ที่มองไม่เห็น`,
+  deep:`<b>เจาะลึก / สรุปมือ</b><br>
+  <b>• ทำไม bluff ตรงนี้ถึงไม่ work:</b> bluff จะกำไรเมื่อ range คู่ต่อสู้ "อ่อนแอและพับได้" แต่ range ที่ call 2 street บน K-high คือ range ที่ <b>แข็งขึ้นเรื่อยๆ</b> (มือแย่พับไปตั้งแต่ flop/turn แล้ว)
+  <br><b>• เราไม่ได้ block อะไรเลย:</b> A♠ ของเราบล็อก flush ที่ "ไม่มีอยู่จริง" (board มี ♠ แค่ 2 ใบ) — bluff ที่ดีต้องบล็อกมือ call ของเขา แต่เราบล็อก AK ซึ่งเป็นมือส่วนน้อย
+  <br><b>• ถ้าจะ bluff ต้องมีเงื่อนไขนี้:</b> BTN fold to river bet > 55% หรือ board river ทำให้ flush/straight ที่เขาไม่มีลง (เช่น river ♠ ใบที่ 3) → ตอนนั้น jam ถึงจะมี story
+  <br><b>• สรุปตัวเลข:</b> 3-bet bluff ที่ล้มเหลวไม่ใช่ความผิดพลาด — ผิดพลาดคือการ "จ่ายค่าความดื้อ" ที่ river. เริ่ม 100bb → จบ 62.5bb (ไม่ใช่ 0)`
+},
+
+/* ============================================================
+   มือ 3 — CO K♠K♦ · 3-bet → A บนกระดาน → turn ตี set → เก็บกองใหญ่
+   ============================================================ */
+{
+  id:'cgh3a', cat:'preflop', step:'1/4', nextSpotId:'cgh3b',
   stack:'100bb',
   pot:4, toCall:2.5,
   hero:['Ks','Kd'], heroLine:'CO • 100bb',
   stacks:[['HJ',100],['CO',100]],
-  streets:[{name:'Preflop', acts:[{pos:'UTG', a:'fold'},{pos:'HJ', a:'raise', amt:'2.5'}]}],
-  q:'K♠K♦ ที่ CO — HJ เปิด 2.5bb จะทำอย่างไร?',
-  opts:[{k:'call',label:'Call',sub:'2.5bb'},{k:'raise',label:'3-Bet',sub:'8bb'}],
+  streets:[{name:'Preflop', note:'มือใหม่ · เราอยู่ CO', acts:[{pos:'UTG',a:'fold'},{pos:'HJ',a:'raise',amt:'2.5'}]}],
+  q:'K♠K♦ ที่ CO — HJ เปิด 2.5bb. มือใหญ่อันดับ 2 ของเกม เล่นยังไง?',
+  opts:[{k:'call',label:'Call',sub:'2.5bb'},{k:'raise',label:'3-Bet',sub:'8.5bb'}],
   best:1,
-  why:`<b>เฉลย: 3-Bet</b> — KK เป็น <span class="k">value 3-bet</span> ชัดเจน ไม่ควร slowplay preflop
-  <br>3-bet สร้าง pot ขนาดที่เหมาะสมและ build stacks vs HJ's range. HJ มี TT-QQ, AK, AQ ที่จะ 4-bet หรือ call — ล้วนเสียเปรียบเรา
-  <br><b>• Range HJ หลัง 3-bet:</b> 4-bet: AA, AK, KK (dead card). Call: QQ-TT, AQs, AJs. ทั้งหมดเสียเปรียบ KK มาก`,
+  why:`<b>เฉลย: 3-Bet 8.5bb</b> — KK คือ value 3-bet ที่ชัดเจนที่สุด ไม่มีเหตุผลให้ slowplay
+  <br><b>• ทำไมต้อง 3-bet:</b> (1) สร้าง pot ตั้งแต่ตอนที่เราเป็นต่อมากที่สุด (2) ตัด BTN/SB/BB ไม่ให้ตามมาเห็น flop ราคาถูก (3) มือที่จ่ายเราเยอะ (QQ/JJ/AK/AQ) อยู่ใน range HJ พอดี
+  <br><b>• ตัวเลข multiway ที่ต้องกลัว:</b> KK vs 1 คน ≈ 82% แต่ vs 3 คน เหลือ ~55% — ทุกคนที่ตามมาคือ equity ที่หายไป`,
   deep:`<b>เจาะลึก</b><br>
-  <b>• Range HJ open (UTG fold → HJ เปิด):</b> ประมาณ top 17-20%: 77+, ATs+, AJo+, KQs, KQo. KK dominate ทุก combo ยกเว้น AA (6 combos)
-  <br><b>• ทำไมไม่ Call (slowplay):</b> Call ทำ pot เล็กเกินไปและให้ BTN/SB/BB เข้ามาด้วย (multiway equity ลด + set mining odds ดีขึ้นสำหรับเขา)
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> HJ เป็น nit มาก (open 12%) → 3-bet ยังถูกต้องแต่เขา 4-bet มากขึ้น. ถ้า HJ 4-bets → call/5-bet shove ขึ้นอยู่กับ read`
+  <b>• Range HJ open (หลัง UTG fold):</b> ~17-20% = 66+, ATs+, KJs+, AJo+, KQo. KK dominate ทุก combo ยกเว้น AA (6 combos จาก ~200)
+  <br><b>• Size 8.5bb (~3.4x) IP:</b> 3-bet ใน position ใช้ size เล็กกว่า OOP ได้ เพราะเรามีข้อได้เปรียบ postflop อยู่แล้ว
+  <br><b>• ถ้า HJ 4-bet:</b> vs regular ที่ 4-bet เฉพาะ QQ+/AK → KK ยัง 5-bet all-in ได้สบาย (แพ้แค่ AA 6 combos, ชนะ/flip กับที่เหลือ)
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> ถ้ามีคน 3-bet ไปก่อนแล้วและเราเป็นคนที่ 4 → cold 4-bet. ถ้า HJ เป็น nit ที่ open 10% → ยัง 3-bet แต่ระวัง 4-bet มากขึ้น`
 },
 {
-  id:'cg_pf5', cat:'preflop',
+  id:'cgh3b', cat:'postflop', step:'2/4', hidden:true, nextSpotId:'cgh3c',
   stack:'100bb',
-  pot:4, toCall:2,
-  hero:['Ah','5h'], heroLine:'SB • 100bb',
-  stacks:[['BTN',100],['SB',100],['BB',100]],
-  streets:[{name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'BTN', a:'raise', amt:'2.5'}]}],
-  q:'A♥5♥ ใน SB — BTN เปิด 2.5bb จะทำอย่างไร?',
-  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'2bb'},{k:'raise',label:'3-Bet',sub:'9bb'}],
+  pot:18.5, toCall:0,
+  board:['Ah','7d','2c'], hero:['Ks','Kd'], heroLine:'CO • 100bb',
+  stacks:[['HJ',100],['CO',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'UTG',a:'fold'},{pos:'HJ',a:'raise',amt:'2.5'},{pos:'YOU',a:'3bet',amt:'8.5'},{pos:'BTN SB BB',a:'fold'},{pos:'HJ',a:'call'}]},
+    {name:'Flop', acts:[{pos:'HJ',a:'check'}]}
+  ],
+  q:'Flop <b>A♥</b>7♦2♣ — ใบที่เราไม่อยากเห็นที่สุด. HJ check มาหาเรา (เรามี position). ทำไง?',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'⅓ pot'},{k:'raise',label:'Bet',sub:'¾ pot'}],
+  best:1, ok:[0],
+  why:`<b>เฉลย: Bet ⅓ pot (~6bb)</b> — ฟังดูขัดใจ แต่ A-high คือ board ที่ <b>คน 3-bet ได้เปรียบ</b>: AA/AK/AQs อยู่ใน range เรามากกว่าใน range ที่ HJ แค่ call
+  <br>เบทเล็กทำหน้าที่สองอย่าง: (1) เก็บ value จาก 88-QQ ที่ยัง call (2) ทำให้ HJ ที่มี Ax อ่อน (A9/ATs) ไม่กล้า raise
+  <br><b>• Check ก็รับได้ (ok):</b> pot control ด้วย KK บน A-high เป็นไลน์ที่ปลอดภัย แต่เสีย value จาก pocket กลางที่จ่ายเบทเล็ก`,
+  deep:`<b>เจาะลึก</b><br>
+  <b>• KK บน A-high ไม่ใช่ขยะ:</b> vs range call 3-bet ของ HJ (55-QQ, AQs, KQs, JTs) มี Ax แค่ ~15-20% — เรายังเป็นต่อ range โดยรวมประมาณ 60%
+  <br><b>• ทำไม size เล็กสำคัญมาก:</b> ⅓ pot ทำให้ HJ ที่ถือ QQ/JJ/TT "จ่ายไม่แพง" จนพับ — นั่นคือกลุ่มที่เราต้องการเก็บเงิน. ¾ ไล่ทุกอย่างที่แพ้เราออก เหลือแต่ Ax
+  <br><b>• แผนถ้าโดน raise:</b> HJ check-raise บน A72 = Ax แข็ง/set → fold ได้เลย เสียแค่ 6bb
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> board เป็น K-high → เรามี top set, เบทใหญ่. board low (8-5-2) → KK เป็น overpair ที่แข็ง เบท ⅓-½ ได้ทั้ง value และ protect`
+},
+{
+  id:'cgh3c', cat:'postflop', step:'3/4', hidden:true, nextSpotId:'cgh3d',
+  stack:'100bb',
+  pot:30.5, toCall:0,
+  board:['Ah','7d','2c','Kc'], hero:['Ks','Kd'], heroLine:'CO • 100bb',
+  stacks:[['HJ',100],['CO',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'UTG',a:'fold'},{pos:'HJ',a:'raise',amt:'2.5'},{pos:'YOU',a:'3bet',amt:'8.5'},{pos:'BTN SB BB',a:'fold'},{pos:'HJ',a:'call'}]},
+    {name:'Flop', acts:[{pos:'HJ',a:'check'},{pos:'YOU',a:'cbet',amt:'6'},{pos:'HJ',a:'call'}]},
+    {name:'Turn', acts:[{pos:'HJ',a:'check'}]}
+  ],
+  q:'Turn <b>K♣</b> — เราตี set! (มือเดียวที่ชนะเราคือ AA). HJ check. pot 30.5bb เราเหลือ 85.5bb',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'½ pot'},{k:'raise',label:'Bet',sub:'¾ pot'}],
   best:2, ok:[1],
-  why:`<b>เฉลย: 3-Bet (Call รับได้)</b> — A5s เป็น <span class="k">premium 3-bet bluff</span> จาก SB vs BTN steal
-  <br>มี Ace blocker (ลด AA/AK ของ BTN), 3-bet fold equity สูงเพราะ BTN open กว้าง, และถ้าโดน call มี equity + backdoors
-  <br><b>• Range BTN หลัง 3-bet:</b> 4-bet: AA/KK/AK. Call: QQ-88, AJs, KQs, suited connectors. เราเป็นต่อหรือ flip กับ call range`,
+  why:`<b>เฉลย: Bet ¾ pot (~23bb)</b> — ตอนนี้พลิกจาก "มือกลางที่กลัว A" เป็น <b>เกือบ nuts</b> และคู่ต่อสู้ที่ call flop ส่วนใหญ่ถือ Ax
+  <br>ใบ K เป็นใบที่ <span class="k">ดีสำหรับเราแต่ไม่เปลี่ยนความมั่นใจของเขา</span> — คนถือ AQ/AJ ยังคิดว่าตัวเองนำ และจะจ่าย
+  <br><b>• ต้องเบทใหญ่เพราะ:</b> เหลืออีกแค่ 2 street ที่จะเอาชิป 85.5bb เข้ากอง ถ้าเบทเล็กตอนนี้ river จะเก็บได้ไม่หมด`,
   deep:`<b>เจาะลึก</b><br>
-  <b>• ทำไม A5s ดีกว่า A9o สำหรับ 3-bet bluff:</b> suited = มี equity path (flush draw) ถ้าโดน call. A blocker = ลด AA/AK จาก BTN (คน 4-bet). 5 = low card ลด domination. A9o flat ได้ด้วยแต่ 3-bet น้อยกว่า
-  <br><b>• Call ใช้ได้ไหม:</b> ใช้ได้แต่ OOP ตลอด hand ทำให้ realize equity ยากกว่า. 3-bet ทำให้เรามี initiative และ fold equity บนหลาย flop
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> BTN fold to 3-bet น้อยมาก (<45%) → 3-bet value น้อยลง, flat มากกว่า. BB เป็น cold-4bet maniac → careful`
+  <b>• มือที่ชนะเราตอนนี้:</b> AA เท่านั้น (3 combos และส่วนใหญ่ 4-bet ไปแล้ว pre) — 77/22 ตี set เหมือนกันแต่เล็กกว่า, AK ตี two pair แต่แพ้ set
+  <br><b>• Bet sizing plan:</b> pot 30.5 → เบท 23 → pot 76.5 → river เบท ~38-62 = ได้ชิปเข้ากองครบพอดีถ้าเขา call สองตา
+  <br><b>• ทำไมไม่ slowplay:</b> board แห้ง (A-7-2-K rainbow-ish) ไม่มี draw ให้เขาจ่าย — ถ้าเรา check turn เขาจะ check กลับด้วย Ax แล้วเราเสีย street ทั้งใบ
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> ถ้า turn เป็น ♦ ใบที่ 3 (flush ลง) → ยังเบทใหญ่แต่พร้อมชะลอถ้าโดน raise. ถ้า HJ เป็นคนที่ check-raise bluff บ่อย → check เพื่อ induce ได้เป็น mix`
 },
 {
-  id:'cg_pf6', cat:'preflop',
+  id:'cgh3d', cat:'postflop', step:'4/4', hidden:true,
   stack:'100bb',
-  pot:6.5, toCall:1.5,
-  hero:['Ac','Tc'], heroLine:'BB • 100bb',
-  stacks:[['CO',100],['BTN',100],['BB',100]],
-  streets:[{name:'Preflop', acts:[{pos:'UTG HJ', a:'fold'},{pos:'CO', a:'raise', amt:'2.5'},{pos:'BTN', a:'call'},{pos:'SB', a:'fold'}]}],
-  q:'A♣T♣ ใน BB — CO เปิด, BTN call มาถึงเรา จะทำอย่างไร?',
-  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'1.5bb'},{k:'raise',label:'Squeeze',sub:'11bb'}],
-  best:2, ok:[1],
-  why:`<b>เฉลย: Squeeze</b> — ATs เป็น squeeze ชั้นดีเมื่อมี 2 caller ที่มี range กว้าง
-  <br>CO open + BTN cold-call ล้วนมี range กว้าง (มี bluffs เยอะ). Squeeze ขนาด 11bb กดดันทั้งคู่พร้อมกัน มี fold equity สูง
-  <br><b>• Range CO+BTN:</b> CO มีประมาณ 22-25% range. BTN cold-call ตัดได้ premium บางส่วน แต่ยังกว้าง. Squeeze แล้วได้ fold บ่อย → +EV`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• ทำไม Squeeze ดีกว่า Call:</b> Multiway OOP เป็นสถานการณ์เลวร้ายสำหรับ ATs แม้มีไพ่ดี. Squeeze บังคับให้มีคนตัดสินใจ preflop — ถ้า fold ทั้งคู่ = เก็บ 6.5bb ฟรี. ถ้าโดน call หนึ่งคน: HU IP เกือบทั้งหมด
-  <br><b>• Size ที่เหมาะสม:</b> 3x BTN's call = 7.5bb อาจเล็กเกิน. 4-4.5x BTN = 10-11bb ดีกว่า (บังคับ fold equity จริง)
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> BTN เป็น fish ที่ call ทุกอย่าง → squeeze น้อยกว่า (fold equity หาย). CO/BTN ทั้งคู่ tight → call ได้ด้วย`
-},
-{
-  id:'cg_pf7', cat:'preflop',
-  stack:'100bb',
-  pot:12.5, toCall:6.5,
-  hero:['Js','Ts'], heroLine:'BTN • 100bb',
-  stacks:[['BTN',100],['SB',100]],
-  streets:[{name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'YOU', a:'raise', amt:'2.5'},{pos:'SB', a:'raise', amt:'9'},{pos:'BB', a:'fold'}]}],
-  q:'J♠T♠ บน BTN — เราเปิด 2.5, SB 3-bet 9bb จะทำอย่างไร?',
-  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'6.5bb'},{k:'raise',label:'4-Bet',sub:'22bb'}],
-  best:1,
-  why:`<b>เฉลย: Call</b> — JTs เป็น call ที่ดีมาก vs SB 3-bet (IP ตลอดเกม + implied odds สูง)
-  <br>เราอยู่ใน <span class="k">IP</span> ตลอด hand หลัง flop — JTs realize equity ได้ดีมาก: ต่อ straight/flush ได้บน board หลายแบบ
-  <br><b>• Range SB 3-bet:</b> SB 3-bet vs BTN มักเป็น merged range (QQ-TT, AK, AQs + bluffs เช่น A2s-A5s, K5s). JTs มี equity ดีและไม่ dominate`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• Range SB 3-bet vs BTN:</b> กว้างกว่า EP 3-bet มาก เพราะ BTN steal range กว้าง (45%). SB มักรวม suited connectors, suited aces เป็น 3-bet bluffs. JTs แพ้ QQ+, ties บางส่วน แต่ชนะ bluffs + has equity vs value
-  <br><b>• Implied odds ของ JTs:</b> ถ้าตี nut straight หรือ flush บน rainbow boards = stack เขาได้. vs SB's QQ บน board JT9 = เก็บได้เต็ม ๆ
-  <br><b>• 4-bet bluff ได้ไหม:</b> ได้ (JTs blocks nut straights, has equity ถ้าโดน call) แต่ call ปลอดภัยและ +EV กว่าสำหรับ baseline`
-},
-{
-  id:'cg_pf8', cat:'preflop',
-  stack:'100bb',
-  pot:4, toCall:2.5,
-  hero:['Tc','9c'], heroLine:'CO • 100bb',
-  stacks:[['UTG',100],['CO',100]],
-  streets:[{name:'Preflop', acts:[{pos:'UTG', a:'raise', amt:'2.5'},{pos:'HJ', a:'fold'}]}],
-  q:'T♣9♣ ที่ CO — UTG เปิด 2.5bb จะทำอย่างไร?',
-  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'2.5bb'},{k:'raise',label:'3-Bet',sub:'8bb'}],
-  best:1,
-  why:`<b>เฉลย: Call</b> — T9s เป็น call ที่ดี vs UTG open ด้วย <span class="k">implied odds</span> สูง
-  <br>UTG range แน่น (top ~17%) แต่ T9s มี playability สูง: ต่อ straight (86, J8, Q J87), flush (clubs), two pair บน boards หลายแบบ
-  <br><b>• Range UTG:</b> 77+, ATs+, AJo+, KQs, KQo. T9s มีประมาณ 33-35% equity vs range นั้น แต่ implied odds เมื่อ hit = คุ้มมาก`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• ทำไม Call แทน Fold:</b> T9s vs UTG tight range: equity อาจไม่พอถ้าคิดแบบ direct pot odds (2.5 into 6.5 = 38% needed). แต่ implied odds เมื่อ flop straight/flush หรือ two pair = stack UTG ได้ (~97.5bb มากกว่า pot ปัจจุบัน)
-  <br><b>• ทำไมไม่ 3-bet:</b> vs UTG tight range การ 3-bet bluff มี fold equity น้อย และถ้าโดน 4-bet เราเสียเปรียบมาก. T9s ไม่ blocker ที่ดีพอ
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> BTN/SB/BB มีแนวโน้ม cold-4bet → ระวัง (เพิ่มความเสี่ยง). UTG fold to 3bet มาก → 3-bet bluff profitable มากขึ้น`
-},
-{
-  id:'cg_pf9', cat:'preflop',
-  stack:'100bb',
-  pot:4, toCall:2,
-  hero:['Qh','Jh'], heroLine:'SB • 100bb',
-  stacks:[['BTN',100],['SB',100],['BB',100]],
-  streets:[{name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'BTN', a:'raise', amt:'2.5'}]}],
-  q:'Q♥J♥ ใน SB — BTN เปิด 2.5bb จะทำอย่างไร?',
-  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'2bb'},{k:'raise',label:'3-Bet',sub:'9bb'}],
-  best:2, ok:[1],
-  why:`<b>เฉลย: 3-Bet (Call รับได้)</b> — QJs เป็น value 3-bet ที่แข็งแกร่งจาก SB vs BTN wide steal
-  <br>QJs dominate มือส่วนใหญ่ใน BTN call range (QT, QJ, JT, J9s) และมี equity ดีแม้โดน 4-bet
-  <br><b>• Range BTN หลัง 3-bet:</b> 4-bet: AA/KK/AK (แพง แต่ QJs มีประมาณ 30% equity + fold ได้). Call: JJ-88, AQs-ATs, KQs. QJs flip หรือเป็นต่อ`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• Range BTN (steal กว้าง ~45%):</b> รวม KTo, Q9s, J8s, suited gappers ทุกแบบ. QJs dominate แทบทุก combo ที่ call 3-bet ของ BTN (KQ, AJ, AT มี 3 outs ต่อ BTN)
-  <br><b>• Call vs 3-bet trade-off:</b> Call OOP ทำให้ realize equity ยากกว่า แต่ keep BTN's bluffs และ allow multiway (ถ้า BB also calls). 3-bet ทำ pot ใหญ่ + initiative
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> BTN 4-bet มาก (>15%) → mix more calls (ต้องการ IP pot บน flop). เป็น 9-max แทน 6-max → BTN open tight กว่า → 3-bet มีค่าน้อยลง`
-},
-{
-  id:'cg_pf10', cat:'preflop',
-  stack:'100bb',
-  pot:4, toCall:1.5,
-  hero:['Kd','7d'], heroLine:'BB • 100bb',
-  stacks:[['CO',100],['BB',100]],
-  streets:[{name:'Preflop', acts:[{pos:'UTG HJ', a:'fold'},{pos:'CO', a:'raise', amt:'2.5'},{pos:'BTN', a:'fold'},{pos:'SB', a:'fold'}]}],
-  q:'K♦7♦ ใน BB — CO เปิด 2.5bb, ทุกคน fold มาถึงเรา',
-  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'1.5bb'},{k:'raise',label:'3-Bet',sub:'9bb'}],
-  best:1,
-  why:`<b>เฉลย: Call</b> — K7s มี pot odds ดีพอที่จะ defend จาก BB
-  <br>ต้องจ่าย 1.5bb เข้า pot 5.5bb = 27%. K7s มี ~37% equity vs CO range (~22%) เพราะมีคู่ K, flush draw, backdoor straight
-  <br><b>• Range CO:</b> open ~22-25%: 66+, A9s+, ATo+, KTs+, KJo+, QJs+. K7s มีหลาย flop ที่ดี: K-high boards (top pair), flush boards`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• Range CO ที่เข้ามาต่อ K7s:</b> CO มี KK, KQ, KJ, KT, K9s+ ที่ dominate เรา (~15 combos) แต่ range ส่วนใหญ่ไม่ถือ K. บน non-K boards เราเล่น flush draw หรือ check/fold
-  <br><b>• ทำไมไม่ 3-bet:</b> K7s ไม่ใช่ 3-bet bluff ที่ดี (K blocker ไม่ perfect, 7 ไม่ block อะไร). 3-bet จะโดน 4-bet หรือ fold ได้ไม่ดีพอ
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> CO open tight (15%) → fold (equity ลดลง). CO open กว้าง (30%+) → call สบายขึ้น. K7o (offsuit) → fold vs CO`
-},
-{
-  id:'cg_pf11', cat:'preflop', nextSpotId:'cg_fl2',
-  stack:'100bb',
-  pot:4, toCall:1.5,
-  hero:['Kd','8d'], heroLine:'BB • 100bb',
-  stacks:[['BTN',100],['BB',100]],
-  streets:[{name:'Preflop', acts:[{pos:'UTG HJ CO SB', a:'fold'},{pos:'BTN', a:'raise', amt:'2.5'}]}],
-  q:'K♦8♦ ใน BB — BTN เปิด 2.5bb จะทำอย่างไร?',
-  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'1.5bb'},{k:'raise',label:'3-Bet',sub:'9bb'}],
-  best:1,
-  why:`<b>เฉลย: Call</b> — K8s มีเหตุผลพอที่จะ defend จาก BB vs BTN steal range กว้าง (45%)
-  <br>ต้องจ่าย 1.5bb เข้า pot 5.5bb = 27%. K8s มี ~36% equity vs BTN กว้าง + implied odds ถ้า hit K-high flush หรือ two pair
-  <br><b>• Range BTN (45%):</b> รวม K5s, K6s, suited connectors ทุกแบบ — K8s ไม่ dominated มากนัก และมี flush potential (diamonds)`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• K♦8♦ vs BTN range:</b> มี flush draw potential บน diamond boards = implied odds สูงถ้าตี K-high flush. K pair บน K-high board ก็ยัง good (top pair mid kicker)
-  <br><b>• ทำไมไม่ 3-bet:</b> K8s ไม่ใช่ 3-bet bluff ที่ดี — K blocker ไม่ perfect (ลด KK เท่านั้น ไม่ block 3-bet calling range). 3-bet โดน call จาก KJ+ ที่ dominated
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> BTN open tight (25%) → fold (equity ลด, นอก calling range). BTN fold to 3bet สูง (>70%) → 3-bet bluff ได้. K7o → fold (offsuit ลด implied odds)`
-},
-{
-  id:'cg_pf12', cat:'preflop', nextSpotId:'cg_fl_qq',
-  stack:'100bb',
-  pot:1.5, toCall:0,
-  hero:['Qc','Qs'], heroLine:'BTN • 100bb (6-max)',
-  stacks:[['BTN',100],['SB',100],['BB',100]],
-  streets:[{name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'}]}],
-  q:'Q♣Q♠ บน BTN — ทุกคน fold มาถึงเรา จะทำอย่างไร?',
-  opts:[{k:'fold',label:'Fold'},{k:'raise',label:'Raise',sub:'2.5bb'}],
-  best:1,
-  why:`<b>เฉลย: Raise</b> — QQ บน BTN เป็น value hand ชัดเจน ต้อง raise สร้าง pot
-  <br>QQ ชนะเกือบทุก hand ใน SB/BB defend range. Raise 2.5bb เป็น standard size สำหรับ BTN in position
-  <br><b>• Range SB/BB:</b> 3-bet กับ KK+, call กับ JJ-88, AQs, KQs. QQ ชนะ call range และ แพ้แค่ KK/AA (12 combos)`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• ถ้าโดน 3-bet:</b> QQ vs SB/BB 3-bet = 4-bet ขนาดเล็ก (22-24bb) เพื่อ build pot. ถ้าโดน jam → call (QQ มี ~40% equity vs KK, ~22% vs AA แต่ชนะ AK ส่วนใหญ่)
-  <br><b>• ทำไมไม่ limp:</b> QQ เป็น premium hand — limp เสีย value และให้คู่ต่อสู้ realize equity ฟรี. Raise สร้าง pot ที่เหมาะสม
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> SB/BB 3-bet มาก (>20%) → raise ยังถูก แต่ prepare for 4-bet. เป็น 9-max BTN → same (QQ always raises)`
+  pot:76.5, toCall:0,
+  board:['Ah','7d','2c','Kc','4s'], hero:['Ks','Kd'], heroLine:'CO • 100bb',
+  stacks:[['HJ',100],['CO',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'UTG',a:'fold'},{pos:'HJ',a:'raise',amt:'2.5'},{pos:'YOU',a:'3bet',amt:'8.5'},{pos:'BTN SB BB',a:'fold'},{pos:'HJ',a:'call'}]},
+    {name:'Flop', acts:[{pos:'HJ',a:'check'},{pos:'YOU',a:'cbet',amt:'6'},{pos:'HJ',a:'call'}]},
+    {name:'Turn', acts:[{pos:'HJ',a:'check'},{pos:'YOU',a:'bet',amt:'23'},{pos:'HJ',a:'call'}]},
+    {name:'River', acts:[{pos:'HJ',a:'check'}]}
+  ],
+  q:'River 4♠ brick — HJ check เป็นตาที่ 3. เรามี set K, เหลือ 62.5bb ใน pot 76.5bb. เก็บเท่าไร?',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'⅓ pot'},{k:'raise',label:'Bet',sub:'½ pot'},{k:'shove',label:'All-in',sub:'62.5bb'}],
+  best:2, ok:[3],
+  reveal:{pos:'HJ', cards:['Ad','Qd'], note:'call 38bb แล้วเปิด A♦Q♦ (top pair)<br>— set K เราชนะ'},
+  result:'win',
+  why:`<b>เฉลย: Bet ½ pot (~38bb)</b> — เป้าหมายคือ "ราคาที่ Ax จ่ายได้โดยไม่รู้สึกผิด" ไม่ใช่ราคาที่ใหญ่ที่สุด
+  <br>HJ ถือ AQ/AJ/AT มา 3 street ด้วยความคิดว่านำ — 38bb ใน pot 76.5 เป็นราคาที่ bluff-catcher แบบนั้น <b>call ได้</b>
+  <br><b>• All-in ก็ใช้ได้ (ok):</b> vs station ที่จ่ายทุกอย่างด้วย top pair — จับได้ก็เต็มกอง แต่ vs regular ทั่วไป จะโดนพับบ่อยกว่าที่คุ้ม
+  <br><br>🏁 <b>จบมือ — Showdown:</b> HJ call แล้วเปิด <b>A♦Q♦</b> top pair top kicker — set K เราชนะ
+  <br><span class="k">มือนี้เก็บ +75.5bb</span> · 3-bet pre → เบทเล็กบน A-high → turn ตี set เบทใหญ่ → river เก็บ value พอดีคำ`,
+  deep:`<b>เจาะลึก / สรุปมือ</b><br>
+  <b>• หลักการเลือก size ที่ river:</b> ถามว่า "มือที่จะ call เราคืออะไร" — คำตอบคือ Ax. แล้วถามต่อว่า "Ax จ่ายได้สูงสุดเท่าไร" — ประมาณครึ่งกอง. นั่นคือคำตอบ ไม่ใช่การหวังว่าเขาจะ hero-call
+  <br><b>• ทำไมมือนี้ทำเงินได้เยอะ:</b> เพราะเราไม่ยอมแพ้ตอน flop A มา — ถ้า check-check flop เราจะไม่มี pot ให้เก็บตอน turn ตี set
+  <br><b>• ยืนยัน showdown (brute-force 990 combos):</b> A♥7♦2♣K♣4♠ — เราถือ KK = set K ชนะ 971 combos. มือที่ชนะเรามีแค่ 19 combos: AA (trips A ที่ใหญ่กว่า — 3) กับ 3-5 ที่ตี wheel straight A-2-3-4-5 (16) — ทั้งคู่แทบไม่อยู่ใน range ที่ flat 3-bet
+  <br><b>• สรุปตัวเลข:</b> เริ่ม 100bb → จบ ~175.5bb ในมือเดียว. กำไรหลักไม่ได้มาจากไพ่ดี แต่มาจาก "เบททุก street ด้วย size ที่ range เขาจ่ายไหว"`
 },
 
-/* ==================== FLOP ==================== */
+/* ============================================================
+   มือ 4 — SB Q♥Q♦ · squeeze → A ที่ turn → river โดนบีบ = พับใหญ่ที่ถูกต้อง
+   ============================================================ */
 {
-  id:'cg_fl1', cat:'postflop', hidden:true, nextSpotId:'cg_t1',
+  id:'cgh4a', cat:'preflop', step:'1/5', nextSpotId:'cgh4b',
   stack:'100bb',
-  pot:5.5, toCall:0,
-  board:['Ks','7d','2c'], hero:['Ah','Jc'], heroLine:'BTN • 100bb',
-  stacks:[['BTN',97],['BB',97]],
-  streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'YOU', a:'raise', amt:'2.5'},{pos:'SB', a:'fold'},{pos:'BB', a:'call'}]},
-    {name:'Flop', acts:[{pos:'BB', a:'check'}]}
-  ],
-  q:'A♥J♣ บน BTN — Flop K♠7♦2♣ rainbow, BB check — c-bet หรือ check?',
-  opts:[{k:'call',label:'Check'},{k:'raise',label:'C-Bet',sub:'½ pot'}],
-  best:1,
-  why:`<b>เฉลย: C-Bet</b> — K72 rainbow เป็น board ที่ BTN มี <span class="k">range advantage</span> ชัดเจน
-  <br>BTN range มี AK, KQ, KJ, TT-KK มากกว่า BB มาก. C-bet กดดัน BB ที่ miss บอร์ด (Q-high, J-high, mid pairs)
-  <br><b>• Range BB หลัง check:</b> กว้างมากรวม weak pairs, backdoor draws, ไพ่สูงที่ miss. AJ เรายังมี 6 outs (A, J) ถ้าโดน call`,
+  pot:6.5, toCall:2,
+  hero:['Qh','Qd'], heroLine:'SB • 100bb',
+  stacks:[['CO',100],['BTN',100],['SB',100],['BB',100]],
+  streets:[{name:'Preflop', note:'มือใหม่ · เราอยู่ SB', acts:[{pos:'UTG HJ',a:'fold'},{pos:'CO',a:'raise',amt:'2.5'},{pos:'BTN',a:'call'}]}],
+  q:'Q♥Q♦ ใน SB — CO เปิด 2.5bb, BTN call. มี 2 คนในหม้อแล้ว เอายังไง?',
+  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'2bb'},{k:'raise',label:'Squeeze',sub:'12bb'}],
+  best:2,
+  why:`<b>เฉลย: Squeeze 12bb</b> — QQ ใน multiway pot ที่เราต้องเล่น OOP คือมือที่ <b>ต้องบีบให้เหลือคนเดียว</b>
+  <br><span class="k">Squeeze</span> = 3-bet ตอนมีคน open + คน call แล้ว. size ต้องใหญ่ (~4.5-5x) เพราะต้องตัด pot odds ของทั้ง CO และ BTN
+  <br><b>• ทำไม call ไม่ดี:</b> call 2bb แล้วเล่น 3-4 คน OOP ด้วย QQ = ฝันร้าย — overcard มา 43% ของ flop และเราไม่รู้ว่าใครถืออะไร
+  <br><b>• BTN ที่ flat CO:</b> range เขาคือ pocket กลาง + suited broadway ที่ไม่กล้า 3-bet — พับเยอะเมื่อโดนบีบ`,
   deep:`<b>เจาะลึก</b><br>
-  <b>• Range BB defend vs BTN (กว้าง ~38%):</b> K7s-K2s (2 pair), 77, 22 (sets), Kx, 87s, 65s (gutshots). แต่ส่วนใหญ่ miss K72r. BB มีแค่ ~35% combos ที่ connect กับ board นี้ดี
-  <br><b>• AJ เป็นอะไรที่บน K72:</b> Overcards (A,J) + backdoor straight draw. C-bet represent Kx, AK. ถ้าโดน call หรือ raise → fold หรือ reconsider equity
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> Board สองสี (K♠7♦2♦) → bet smaller (flush draw ใน BB range). BB เป็น frequent check-raiser → check back บ้างเพื่อ balance. Multiway pot → check มากกว่า`
+  <b>• Squeeze size:</b> สูตรคร่าวๆ = 3x ของ open + 1x ต่อคนที่ call + เพิ่มอีกนิดเมื่อ OOP → 2.5×3 + 2.5 + นิดหน่อย ≈ 12bb
+  <br><b>• Dead money:</b> ในหม้อมี 6.5bb ก่อนเราลงมือ — นี่คือเหตุผลหลักที่ squeeze ทำกำไรแม้ถูกพับหมด
+  <br><b>• QQ เจอ 4-bet ทำไง:</b> vs CO ที่ 4-bet หลังโดน squeeze range แน่นมาก (KK+/AK) → QQ กลายเป็น call/fold ตามผู้เล่น. 100bb: call แล้วเล่น postflop ได้
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> ถ้ามี 3 คน limp แทน (ไม่มี raise) → เราเปิดเองใหญ่ๆ (isolate). ถ้า CO เป็น nit → QQ ยัง squeeze แต่เตรียมชะลอเมื่อเจอต้าน`
 },
 {
-  id:'cg_fl2', cat:'postflop', hidden:true, nextSpotId:'cg_t2',
+  id:'cgh4b', cat:'postflop', step:'2/5', hidden:true, nextSpotId:'cgh4c',
   stack:'100bb',
-  pot:8.5, toCall:3,
-  board:['9d','6d','3c'], hero:['Kd','8d'], heroLine:'BB • 100bb',
-  stacks:[['BTN',94],['BB',94]],
+  pot:27.5, toCall:0,
+  board:['8s','5d','2h'], hero:['Qh','Qd'], heroLine:'SB • 100bb',
+  stacks:[['CO',100],['BTN',100],['SB',100],['BB',100]],
   streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'BTN', a:'raise', amt:'2.5'},{pos:'SB', a:'fold'},{pos:'YOU', a:'call'}]},
-    {name:'Flop', acts:[{pos:'YOU', a:'check'},{pos:'BTN', a:'cbet', amt:'3'}]}
+    {name:'Preflop', acts:[{pos:'UTG HJ',a:'fold'},{pos:'CO',a:'raise',amt:'2.5'},{pos:'BTN',a:'call'},{pos:'YOU',a:'squeeze',amt:'12'},{pos:'BB',a:'fold'},{pos:'CO',a:'call'},{pos:'BTN',a:'fold'}]},
+    {name:'Flop', note:'ตาคุณ — OOP เล่นก่อน', acts:[]}
   ],
-  q:'K♦8♦ ใน BB — Flop 9♦6♦3♣, BTN c-bet 3bb จะทำอย่างไร?',
-  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'3bb'},{k:'raise',label:'Check-Raise',sub:'~14bb'}],
-  best:2, ok:[1],
-  why:`<b>เฉลย: Check-Raise (Call รับได้)</b> — K♦8♦ มี <span class="k">flush draw 9 outs</span> + K overcards (3-6 outs) = combo draw ~12-15 outs ≈ 45-50% equity
-  <br>Check-raise semi-bluff บน 9♦6♦3♣: fold equity สูงเพราะ BTN มีหลาย air combos ใน c-bet range
-  <br><b>• Range BTN c-bet:</b> กว้างมากบน 963 (low board hits BB range มากกว่า BTN) — BTN มี Ax, KK-TT, overcards เยอะที่ fold to check-raise`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• Range BTN c-bet บน 963hh (two-tone):</b> BTN bet กว้าง (>60% freq) เพราะ "they should have equity on any board". แต่ range จริงๆ มีแค่ sets (99, 66, 33), overpairs (TT-AA), 87s/75s (draws), Ax. ส่วนใหญ่ fold to large check-raise
-  <br><b>• Check-raise sizing:</b> ราคา 14-16bb ดี: ถ้า fold = เก็บ 8.5bb ฟรี, ถ้าโดน call = pot 28bb+ และ 9 outs ~37% equity บน turn. vs overpairs = มีโอกาส 2 barrel jam turn
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> BTN bet small (2bb = ⅓ pot) → call มากกว่า (pot odds ดีกว่า, ไม่คุ้มเสี่ยง CR). BTN c-bet freq ต่ำ (40%) → call มากขึ้น (range แน่นกว่า)`
-},
-{
-  id:'cg_fl3', cat:'postflop',
-  stack:'100bb',
-  pot:5.5, toCall:0,
-  board:['Qh','6d','4c'], hero:['As','Qd'], heroLine:'CO • 100bb',
-  stacks:[['CO',97],['BB',97]],
-  streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ', a:'fold'},{pos:'YOU', a:'raise', amt:'2.5'},{pos:'BTN', a:'fold'},{pos:'SB', a:'fold'},{pos:'BB', a:'call'}]},
-    {name:'Flop', acts:[{pos:'BB', a:'check'}]}
-  ],
-  q:'A♠Q♦ ที่ CO — Flop Q♥6♦4♣ rainbow, BB check — ทำอย่างไร?',
-  opts:[{k:'call',label:'Check'},{k:'raise',label:'C-Bet',sub:'½ pot'}],
-  best:1,
-  why:`<b>เฉลย: C-Bet</b> — TPTK (Top Pair Top Kicker) บน Q64r: bet เพื่อ value และ protect
-  <br>Q64r = board ที่ CO มี range advantage ดี (AQ, KQ, QJ มากกว่า BB). Bet ½ pot ดึง second pair (66, 44), gutshots (57, 35), overpairs ที่ lower (JJ, TT)
-  <br><b>• Range BB:</b> ถือ Qx เพียงบางส่วน, 66/44 เป็น sets (แพ้เรา), gutshots, middle pairs. C-bet เก็บ value จาก wide range`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• Range BB check บน Q64r:</b> BB defend กว้าง (38%) รวม Q9s, Q8s, 87s (gutshot), 65s (pair+draw), JJ-TT (float), Kx (backdoor). เราเป็นต่อเกือบทุก combo ใน range นั้น → bet ดึง value ได้ดี
-  <br><b>• Size ½ pot = 2.75bb:</b> small enough ที่ BB จะ call กับ second pair + draws กว้าง. Large enough ที่เก็บ value จาก JJ/TT
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> Board สองสี (Q♥6♦4♦) → bet เพิ่มความเร่งด่วน, same size. BB เป็น donk-lead player → เตรียม call raise. vs dry A-high board: check-back มักดีกว่า (สร้าง pot เล็ก)`
-},
-{
-  id:'cg_fl4', cat:'postflop',
-  stack:'100bb',
-  pot:8.5, toCall:3,
-  board:['As','7d','2c'], hero:['Jc','Jd'], heroLine:'BB • 100bb',
-  stacks:[['BTN',97],['BB',97]],
-  streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'BTN', a:'raise', amt:'2.5'},{pos:'SB', a:'fold'},{pos:'YOU', a:'call'}]},
-    {name:'Flop', acts:[{pos:'YOU', a:'check'},{pos:'BTN', a:'cbet', amt:'3'}]}
-  ],
-  q:'J♣J♦ ใน BB — Flop A♠7♦2♣, BTN c-bet 3bb จะทำอย่างไร?',
-  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'3bb'},{k:'raise',label:'Raise',sub:'9bb'}],
-  best:0, ok:[1],
-  why:`<b>เฉลย: Fold (Call อยู่บนขอบ)</b> — JJ บน A-high board เป็น <span class="k">dangerous spot</span>
-  <br>Ace hit BTN range หนักมาก: AK (12), AQ (12), AJ (12), AT (12), A2s (3) = ~51 combos ที่ beat JJ ทันที. BTN ยัง c-bet กว้างบน A-high board (represent เป็นง่าย)
-  <br><b>• Range BTN c-bet บน A72:</b> Ax จำนวนมาก + overpairs (KK, QQ ที่ยังดี) + bluffs. JJ มีประมาณ 26-30% equity vs range ทั้งหมด — แต่ OOP ทำให้ realize ยาก`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• Range BTN บน A72r (c-bet ~75%):</b> AK ชนะ, AQ ชนะ, KK/QQ ชนะ JJ, TT-88 เสียต่อ JJ, bluffs เสียต่อ JJ. Breakdown คร่าวๆ: ~55% ของ c-bet range beat JJ → equity เราแค่ 30-35%
-  <br><b>• ทำไม Call ได้บนขอบ:</b> pot odds 3/11.5 = 26%. ถ้า JJ มี equity 30% และ implied odds บางส่วน → marginal call. แต่ OOP + Ace scary turn/river = fold เป็นคำตอบที่ conservative และถูกต้อง
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> BTN c-bet freq สูงมาก (>80%) กับ small size → call ได้ด้วย. BTN เป็น nit ที่ c-bet only value → fold ชัดเจน. เรา IP แทน OOP → call ได้สบายกว่า`
-},
-{
-  id:'cg_fl5', cat:'postflop',
-  stack:'100bb',
-  pot:17, toCall:6.5,
-  board:['Js','8d','2s'], hero:['Ts','9s'], heroLine:'BTN • 100bb',
-  stacks:[['BTN',94],['BB',94]],
-  streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'YOU', a:'raise', amt:'2.5'},{pos:'SB', a:'fold'},{pos:'BB', a:'call'}]},
-    {name:'Flop', acts:[{pos:'BB', a:'check'},{pos:'YOU', a:'cbet', amt:'2.5'},{pos:'BB', a:'raise', amt:'9'}]}
-  ],
-  q:'T♠9♠ บน BTN — Flop J♠8♦2♠, เรา c-bet, BB check-raise 9bb จะทำอย่างไร?',
-  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'6.5bb'},{k:'raise',label:'3-Bet Jam'}],
-  best:2, ok:[1],
-  why:`<b>เฉลย: 3-Bet Jam (Call รับได้)</b> — T♠9♠ บน J♠8♦2♠ มี combo draw สุดแรง: OESD (7 หรือ Q ทำ straight) + flush draw (spade ทำ flush) ≈ 15 outs
-  <br>15 outs ≈ 54% equity vs BB's check-raise range (ส่วนใหญ่เป็น made hand: sets, two pair, J-pair)
-  <br><b>• Range BB check-raise:</b> Sets (JJ, 88, 22), J8s (two pair), J2s (two pair), spade draw, 76s (OESD). เราเป็นต่อหรือ near-50% vs ทุก combo`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• Equity breakdown vs BB check-raise:</b> vs JJ (set) ≈ 47% (flush + OESD). vs J8s (two pair) ≈ 52%. vs QTs (flush draw, semi-bluff) ≈ 65%. vs Jx (one pair) ≈ 58%. Average ~54% → ชัดเจนว่า +EV jam
-  <br><b>• ทำไม Jam แทน Call:</b> Jam = realize equity ทั้งหมด + fold equity บาง combos. Call = เสี่ยง turn ที่ไม่ดี (blank ลด draw odds, expensive) + บางครั้ง BB checks turn ทำให้ realize ยากขึ้น
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> Board dry (J♠8♦2♣ rainbow, no spade) → เหลือแค่ OESD ~32% equity → call หรือ fold แทน jam. BB check-raise เล็กมาก (6bb) → call ดีกว่า jam`
-},
-{
-  id:'cg_fl6', cat:'postflop',
-  stack:'100bb',
-  pot:19, toCall:0,
-  board:['Kd','Jc','4s'], hero:['As','Ad'], heroLine:'SB • 100bb',
-  stacks:[['SB',91],['BTN',91]],
-  streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'BTN', a:'raise', amt:'2.5'},{pos:'YOU', a:'raise', amt:'9'},{pos:'BB', a:'fold'},{pos:'BTN', a:'call'}]},
-    {name:'Flop', note:'ตาคุณ — OOP ก่อน', acts:[]}
-  ],
-  q:'A♠A♦ ใน SB (3-bet pot) — Flop K♦J♣4♠, ตาเปิด — bet หรือ check?',
-  opts:[{k:'call',label:'Check'},{k:'raise',label:'C-Bet',sub:'½ pot'}],
-  best:1, ok:[0],
-  why:`<b>เฉลย: C-Bet ½ pot (Check ก็ได้)</b> — AA ยังเป็น top hand แต่ KJ4 hit BTN flat range ดีมาก
-  <br>BTN flat 3-bet กับ KQ, KJ, JJ, TT — ล้วน connect กับ board นี้. Bet ดึง value จาก KQ, TT, Jx
-  <br><b>• Range BTN flat 3-bet:</b> KQ (12), KJs (4), JJ (6), TT (6), 99 (6), AJs (4) — ทุก combo ที่กล้า call 3-bet กับ KJ4 บน board = call bet เราได้`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• ทำไม check ก็สมเหตุสมผล:</b> Board KJ4 dangerous มาก vs BTN range ที่ flat — ถ้า check แล้ว BTN bet มา = เราเจอ over-pair หรือ two pair. Check-call ดีกว่า check-fold แน่นอน. แต่ bet = ได้ value จาก draws และ underpairs
-  <br><b>• ข้อดีของ c-bet ½ pot (9.5bb):</b> TT-99 จะ call (เราเอา 2 streets vs overpairs). KQ จะ call/raise (เราดีใจทั้งสองกรณี). JJ สอง pair call ก็ยังตามหลังเรา
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> Board สองสี (K♦J♦4♠) → bet เพื่อ protect flush equity. BTN เป็น trapper → check prudent. บน board A-high แทน K-high → bet ¾ pot (AA = top pair top kicker)`
-},
-{
-  id:'cg_fl7', cat:'postflop',
-  stack:'100bb',
-  pot:8.5, toCall:3,
-  board:['Td','6d','2c'], hero:['8h','7h'], heroLine:'BTN • 100bb',
-  stacks:[['BTN',97],['BB',97]],
-  streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'YOU', a:'raise', amt:'2.5'},{pos:'SB', a:'fold'},{pos:'BB', a:'call'}]},
-    {name:'Flop', acts:[{pos:'BB', a:'bet', amt:'3'}]}
-  ],
-  q:'8♥7♥ บน BTN — Flop T♦6♦2♣, BB donk lead 3bb จะทำอย่างไร?',
-  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'3bb'},{k:'raise',label:'Raise',sub:'9bb'}],
-  best:1,
-  why:`<b>เฉลย: Call</b> — 87s มี equity บน T62: gutshot straight draw (9 ทำ 6-7-8-9-T) + backdoor flush (hearts) ≈ 10-12 effective outs
-  <br>BB donk lead บน T62: range ไม่แน่น — รวม Tx (top pair), 66/22 (sets), draws (97s, 75s, flush draws). Call ดี: implied odds สูงถ้า hit
-  <br><b>• Range BB donk:</b> Tx ส่วนใหญ่, some draws. 87s มี equity พอ + implied odds ถ้าตี straight หรือ 8-pair บาง boards`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• ทำไม donk lead บน T62:</b> BB มักมี Tx, 66/22, draws ที่ต้องการ protect หรือ charge ไว้ก่อน BTN c-bets. 87s อยู่ที่ "float" zone: ไม่ได้ hit แต่มี equity + fold equity บน turn
-  <br><b>• ทำไมไม่ raise:</b> 87s เป็นแค่ gutshot (4 outs direct) + backdoor. Raise = over-bluff กับ marginal equity. Call ดีกว่าเพราะ IP และรอดู turn ก่อน
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> ถ้า 87s = flush draw ด้วย (8♦7♦) + board สองสี → raise semi-bluff ดีมาก. BB donk กับ small size บน scary board → raise to take pot บ่อยกว่า`
-},
-{
-  id:'cg_fl8', cat:'postflop',
-  stack:'100bb',
-  pot:19.5, toCall:0,
-  board:['Qc','7d','3s'], hero:['As','Kc'], heroLine:'CO • 100bb',
-  stacks:[['CO',91],['BTN',91]],
-  streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ', a:'fold'},{pos:'YOU', a:'raise', amt:'2.5'},{pos:'BTN', a:'raise', amt:'9'},{pos:'SB', a:'fold'},{pos:'BB', a:'fold'},{pos:'YOU', a:'call'}]},
-    {name:'Flop', note:'ตาคุณ — OOP ก่อน', acts:[]}
-  ],
-  q:'A♠K♣ ที่ CO (3-bet pot, OOP) — Flop Q♣7♦3♠ rainbow — check หรือ bet?',
-  opts:[{k:'call',label:'Check'},{k:'raise',label:'C-Bet',sub:'½ pot'}],
-  best:0,
-  why:`<b>เฉลย: Check</b> — AK miss บน Q73r ใน 3-bet pot OOP: <span class="k">pot control</span> ดีที่สุด
-  <br>Q73 hit BTN flat range ดีมาก: QJ, QT, Q9s ล้วน call 3-bet จาก BTN. C-bet จะโดน call จาก Qx ทุกครั้งที่เราเป็นรอง (ยกเว้น AK beat 22/33)
-  <br><b>• Range BTN หลัง flat 3-bet:</b> QQ (6), KK (6), JJ (6), QJs (4), QTs (4), KQs (4), 77/33 (sets). Q73 = paradise สำหรับ BTN range นี้`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• ทำไม AK ไม่ควร c-bet บน Q73 OOP:</b> เราเหลือแค่ 6 outs (A=3, K=3). pot odds ถ้าโดน raise = ต้องจ่ายแพง. BTN flat range มี Qx เยอะมาก (~30 combos) ที่ call c-bet และเราแพ้ทุก street
-  <br><b>• หลัง Check:</b> ถ้า BTN checks back → ฟรี turn (อาจ A หรือ K). ถ้า BTN bets → fold (AK หมด equity). Check-fold ดีกว่า bet-fold เพราะไม่เสีย chips พิเศษ
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> Board A♣Q♦3♠ → bet (เราตี top pair). Board Q♣7♦3♦ (สองสี) → bet small (represent draws). BTN range ไม่มี Qx (tight 3-bet call range) → c-bet ได้`
-},
-{
-  id:'cg_fl9', cat:'postflop',
-  stack:'100bb',
-  pot:5.5, toCall:0,
-  board:['Qh','9d','4c'], hero:['Kc','Qs'], heroLine:'BTN • 100bb',
-  stacks:[['BTN',97],['BB',97]],
-  streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'YOU', a:'raise', amt:'2.5'},{pos:'SB', a:'fold'},{pos:'BB', a:'call'}]},
-    {name:'Flop', acts:[{pos:'BB', a:'check'}]}
-  ],
-  q:'K♣Q♠ บน BTN — Flop Q♥9♦4♣, BB check — ทำอย่างไร?',
-  opts:[{k:'call',label:'Check'},{k:'raise',label:'C-Bet',sub:'½ pot'},{k:'raise',label:'C-Bet',sub:'¾ pot'}],
-  best:1,
-  why:`<b>เฉลย: C-Bet ½ pot</b> — TPTK (KQ บน Q-high board) เป็น value ที่ชัดเจน แต่ ½ pot ดีกว่า ¾ pot
-  <br>½ pot ดึง second pair (99, 44, Qx weaker), gutshots (JT, T8, 87), overpairs ที่ต่ำกว่า. ¾ pot ทำให้ call range แคบลงโดยไม่จำเป็น
-  <br><b>• Range BB check:</b> รวม 99 (set, slow play), 44, J9s, T8s (gutshots), Kx (backdoor), 76s. KQ = top pair ที่ดีที่สุด ต้องเก็บ value จาก range กว้างนี้`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• ทำไม ½ pot แทน ¾ pot:</b> Q94 มี draws (JT ทำ straight, 87s gutshot). ½ pot ดึง draw + second pair ในราคาที่ พวกเขาต้องตัดสินใจยาก. ¾ pot อาจ fold weak draws และเราเสีย value จาก hands ที่ will call แต่ fold to bigger
-  <br><b>• เมื่อ BB check-raise:</b> KQ vs check-raise บน Q94 → ส่วนใหญ่ชนะ (99/44 เป็น set ที่ beat เรา). Call check-raise แล้ว re-evaluate turn. vs small check-raise → call. vs jam → fold (sets beat us)
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> Board Q♥9♦4♦ (สองสี) → bet ¾ pot (protect vs flush draw). BB เป็น frequent check-raiser → mix check-back บ้าง เพื่อ balance. มี straddle หรือ dead money → adjust sizing`
-},
-{
-  id:'cg_fl10', cat:'postflop',
-  stack:'100bb',
-  pot:27.5, toCall:9,
-  board:['5d','Kh','7c'], hero:['5c','5s'], heroLine:'BB • 100bb',
-  stacks:[['BTN',91],['BB',91]],
-  streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'BTN', a:'raise', amt:'2.5'},{pos:'SB', a:'fold'},{pos:'YOU', a:'raise', amt:'9'},{pos:'BTN', a:'call'}]},
-    {name:'Flop', acts:[{pos:'YOU', a:'check'},{pos:'BTN', a:'cbet', amt:'9'}]}
-  ],
-  q:'5♣5♠ ใน BB (3-bet pot) — Flop 5♦K♥7♣, เราตี set! BTN c-bet 9bb — ทำอย่างไร?',
-  opts:[{k:'call',label:'Call',sub:'9bb'},{k:'raise',label:'Check-Raise',sub:'~28bb'}],
-  best:1, ok:[0],
-  why:`<b>เฉลย: Check-Raise</b> — Set of fives บน K75r = มือแข็งมาก ควร build pot
-  <br>Check-raise to ~28bb: บังคับ BTN ตัดสินใจด้วย KQ, KJ, Kx ที่มี "top pair กดดัน". Implied odds ถ้า call = pot 56bb+ กับ effective stack ~82bb
-  <br><b>• Range BTN c-bet (3-bet pot, K75):</b> AK (value), KQ/KJ (call), TT-AA (overpairs, call), 77 (set, แพ้เรา), AQ/AJ (bluff-ish). Check-raise สร้าง pot vs ทุก hand นั้น`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• ทำไม Check-Raise แทน Call:</b> Call = give free card ถ้า BTN checks turn (7♣ board อาจไม่ scary). CR สร้าง commitment vs Kx (เขาจะ call แน่ เพราะ top pair 100bb deep). ถ้า BTN has 77 = ชนกัน get stacks ทั้งหมด
-  <br><b>• Sizing ~3x:</b> 9 → 28bb: ถ้า BTN calls → pot 56bb, SPR 1.2 = almost committed. Turn shove ง่ายมาก. ถ้า BTN 4-bets → shove cheerfully (ชนะ KK เกือบ, เสียแค่ AA/77)
-  <br><b>• Call ได้ไหม:</b> ใช้ได้ ถ้า BTN เป็น player ที่ barrel 3-streets แน่นอน. Call ทำให้ range ของเรา กว้างกว่า (ไม่ always CR sets) → harder to read on future streets`
-},
-{
-  id:'cg_fl_qq', cat:'postflop', hidden:true, nextSpotId:'cg_t3',
-  stack:'100bb',
-  pot:5.5, toCall:0,
-  board:['Js','8d','3c'], hero:['Qc','Qs'], heroLine:'BTN • 100bb',
-  stacks:[['BTN',97],['BB',97]],
-  streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'YOU', a:'raise', amt:'2.5'},{pos:'SB', a:'fold'},{pos:'BB', a:'call'}]},
-    {name:'Flop', acts:[{pos:'BB', a:'check'}]}
-  ],
-  q:'Q♣Q♠ บน BTN — Flop J♠8♦3♣ rainbow, BB check — c-bet หรือ check?',
-  opts:[{k:'call',label:'Check'},{k:'raise',label:'C-Bet',sub:'½ pot'}],
-  best:1,
-  why:`<b>เฉลย: C-Bet ½ pot</b> — QQ เป็น overpair บน J83r: bet ดึง value จาก Jx, draws, underpairs
-  <br>J83r = board ที่ BTN มี range advantage: KK-AA (overpairs), JJ (set), QQ (us). BB range มี Jx (J9s, JTo) + draws (T9s, 97s) + underpairs (77, 66)
-  <br><b>• Range BB check บน J83r:</b> Jx top pair, medium pairs, gutshots, backdoor draws. C-bet ½ pot ดึง value จาก worse hands ส่วนใหญ่`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• QQ vs J83 — อะไร beat เรา:</b> JJ (6 combos), 88/33 (6 combos each) = 18 combos beat QQ. BB มักช้ากว่าหรือ check-raise ด้วย sets — ถ้าโดน check-raise ใหญ่ → fold
-  <br><b>• Size ½ pot (2.75bb):</b> ดึง Jx top pair, 77/66 underpair, T9s gutshot. ราคาพอดีสำหรับ call กว้าง. ¾ pot อาจ fold too many worse hands
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> Board สองสี (J♠8♦3♦) → bet ¾ pot (protect vs flush draw). BB donk leads → call, reevaluate. BB check-raises large → fold QQ (likely set)`
-},
-
-/* ==================== TURN ==================== */
-{
-  id:'cg_t1', cat:'postflop', hidden:true,
-  stack:'100bb',
-  pot:10.5, toCall:0,
-  board:['Ks','7d','2c','Th'], hero:['Ah','Jc'], heroLine:'BTN • 100bb',
-  stacks:[['BTN',95],['BB',95]],
-  streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'YOU', a:'raise', amt:'2.5'},{pos:'SB', a:'fold'},{pos:'BB', a:'call'}]},
-    {name:'Flop', acts:[{pos:'BB', a:'check'},{pos:'YOU', a:'cbet', amt:'2.5'},{pos:'BB', a:'call'}]},
-    {name:'Turn', acts:[{pos:'BB', a:'check'}]}
-  ],
-  q:'A♥J♣ บน BTN — Turn T♥ (board K♠7♦2♣T♥), BB check — double barrel หรือ check?',
-  opts:[{k:'call',label:'Check'},{k:'raise',label:'Bet',sub:'½ pot'}],
-  best:1,
-  why:`<b>เฉลย: Bet (Double Barrel)</b> — Turn T♥ เป็น <span class="k">good barrel card</span> สำหรับ BTN range
-  <br>T hit BTN range: KTs, QTs, AT, JT, TT ล้วนใน BTN open range. AJ เรามี gutshot (Q ทำ AKQJT straight) + backdoor flush + overcards
-  <br><b>• Range BB หลัง call flop K72:</b> กว้างรวม Kx weaker, 77/22 (sets), middle pairs (66-44), draws. T บน turn: ไม่ได้ help BB มาก → still scared of BTN's range`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• Range BB call flop K72 แล้วตรวจ turn T:</b> K7s, K2s (two pair), 77/22 (เดิม), 65s (gut), Jx (Jack pair, fearing T). Turn T ทำให้ BB ต้องถาม "does BTN have KT, AT, TT?" — หลาย combo fold turn
-  <br><b>• AJ equity บน KT72:</b> gutshot (Q = 4 outs) + A,J overcards (6 outs อาจ help) = semi-bluff ที่ reasonable. ถ้าโดน raise → fold (สงสัยว่าเจอ two pair+)
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> Turn brick (2♦ pair board) → check มากกว่า (BB range ไม่ fold much). BB donk turn → fold (BB รู้ว่า T ช่วยเขา). Board KT7♦2♦ (flush complete) → check (AJ miss flush draw)`
-},
-{
-  id:'cg_t2', cat:'postflop', hidden:true,
-  stack:'100bb',
-  pot:11.5, toCall:0,
-  board:['9d','6d','3c','2d'], hero:['Kd','8d'], heroLine:'BB • 100bb',
-  stacks:[['BTN',94],['BB',94]],
-  streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'BTN', a:'raise', amt:'2.5'},{pos:'SB', a:'fold'},{pos:'YOU', a:'call'}]},
-    {name:'Flop', acts:[{pos:'YOU', a:'check'},{pos:'BTN', a:'cbet', amt:'3'},{pos:'YOU', a:'call'}]},
-    {name:'Turn', note:'ตาคุณ — OOP ก่อน', acts:[]}
-  ],
-  q:'K♦8♦ ใน BB — Turn 2♦ ทำให้ตี flush! (board 9♦6♦3♣2♦) — ทำอย่างไร?',
-  opts:[{k:'call',label:'Check'},{k:'raise',label:'Bet',sub:'½ pot'},{k:'raise',label:'Bet',sub:'¾ pot'}],
+  q:'BTN พับ, CO call → heads-up. Flop 8♠5♦2♥ (แห้งสนิท) เรามี <b>overpair QQ</b>. pot 27.5bb',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'⅓ pot'},{k:'raise',label:'Bet',sub:'⅔ pot'}],
   best:1, ok:[2],
-  why:`<b>เฉลย: Bet ½ pot</b> — King-high flush เป็น value hand แรง ควร bet เพื่อ build pot
-  <br>Bet ½ pot (5.75bb) ดึง: Tx/9x pair ที่ call ด้วย top pair, Jx/Qx pair ที่ think เราบลัฟ, A♦x (worse flush draw ที่ hit flush weaker)
-  <br><b>• Range BTN หลัง c-bet call บน 963:</b> 9x (top pair, call!), overpairs (TT-AA, call!), Ax♦ (flush draw ที่ worse, call!), 87s/75s (draws miss). เรา bet และเก็บ value จากทุก combo นั้น`,
+  why:`<b>เฉลย: Bet ⅓ pot (~9bb)</b> — squeeze สำเร็จตามแผน: เหลือคนเดียวและ board ต่ำแห้งเป็นของเราเต็มๆ
+  <br>range เราหลัง squeeze คือ overpair หนาแน่น (99-AA, AK) ส่วน CO ที่ call มี 66-JJ, AQ/AJs, suited connectors — <b>เราชนะเกือบทุกกลุ่ม</b>
+  <br><b>• ทำไมเล็ก:</b> ไม่มี draw ให้ต้อง charge, และเราอยากให้ 66-JJ กับ AQ/AK ที่พลาด call ต่อ. ใน SPR ต่ำแบบนี้ เบทเล็ก 3 ตาก็ได้ชิปเข้ากองพอ`,
   deep:`<b>เจาะลึก</b><br>
-  <b>• K♦8♦ flush strength:</b> K-high flush = second nut (only A♦x beats us). BTN range ที่มี A♦x: A♦9♦, A♦6♦, A♦3♦ (flop บาง) + A♦2♦ (turn) — ประมาณ 4-6 combos. เราเสียแค่ combos เหล่านั้น (~10% ของ call range)
-  <br><b>• Check vs Bet:</b> Check = give free card to BTN with Jx/Qx ที่อาจ fold ถ้า bet. Bet = ดึง call จาก worse hand มากกว่า. OOP bet ½ pot ดีกว่า ¾ (กว้าง call range)
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> ถ้ามี A♦ blocker (เช่น K♦A♦) → bet larger เพราะ nut flush ไม่มีใครถือ. BTN plays passively (ไม่ bet flush draws) → check ดีกว่า เพราะ range เขาแคบ`
+  <b>• SPR:</b> pot 27.5, เราเหลือ 88 → SPR 3.2 — ระดับที่ overpair ต้องกล้าเล่นเพื่อ stack แต่ก็ยังพอชะลอได้ถ้าเจอสัญญาณแรง
+  <br><b>• มือที่ชนะเราตอนนี้:</b> 88/55/22 (set — 9 combos), AA/KK ที่ไม่ 4-bet (น้อยมาก) — ที่เหลือคือมือที่เราต้องเก็บเงิน
+  <br><b>• ⅔ pot ก็ใช้ได้ (ok):</b> vs คนที่ float เยอะ การเบทใหญ่ตอน range เราแข็งกว่าชัดๆ ก็ทำกำไร แต่เสีย value จากมือกลางที่จะพับ
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> flop A-high หรือ K-high → QQ เป็นแค่ bluff-catcher ควร check. flop 9-8-7 two-tone → เบทใหญ่ protect หรือ check บ้าง`
 },
 {
-  id:'cg_t3', cat:'postflop', hidden:true,
+  id:'cgh4c', cat:'postflop', step:'3/5', hidden:true, nextSpotId:'cgh4d',
   stack:'100bb',
-  pot:10.5, toCall:0,
-  board:['Js','8d','3c','Ah'], hero:['Qc','Qs'], heroLine:'BTN • 100bb',
-  stacks:[['BTN',95],['BB',95]],
+  pot:45.5, toCall:0,
+  board:['8s','5d','2h','Ad'], hero:['Qh','Qd'], heroLine:'SB • 100bb',
+  stacks:[['CO',100],['BTN',100],['SB',100],['BB',100]],
   streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'YOU', a:'raise', amt:'2.5'},{pos:'SB', a:'fold'},{pos:'BB', a:'call'}]},
-    {name:'Flop', acts:[{pos:'BB', a:'check'},{pos:'YOU', a:'cbet', amt:'2.5'},{pos:'BB', a:'call'}]},
-    {name:'Turn', acts:[{pos:'BB', a:'check'}]}
+    {name:'Preflop', acts:[{pos:'UTG HJ',a:'fold'},{pos:'CO',a:'raise',amt:'2.5'},{pos:'BTN',a:'call'},{pos:'YOU',a:'squeeze',amt:'12'},{pos:'BB',a:'fold'},{pos:'CO',a:'call'},{pos:'BTN',a:'fold'}]},
+    {name:'Flop', acts:[{pos:'YOU',a:'cbet',amt:'9'},{pos:'CO',a:'call'}]},
+    {name:'Turn', note:'ตาคุณ — OOP เล่นก่อน', acts:[]}
   ],
-  q:'Q♣Q♠ บน BTN — Turn A♥ ลง (board J♠8♦3♣A♥), BB check — ทำอย่างไร?',
-  opts:[{k:'call',label:'Check'},{k:'raise',label:'Bet',sub:'½ pot'}],
+  q:'CO call flop → Turn <b>A♦</b> — ใบที่แย่ที่สุดสำหรับ QQ. pot 45.5bb เราเหลือ 79bb. เดินยังไง?',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'⅓ pot'},{k:'raise',label:'Bet',sub:'½ pot'}],
   best:0,
-  why:`<b>เฉลย: Check</b> — Ace บน turn เป็น <span class="k">danger card</span> สำหรับ QQ ที่ bet flop
-  <br>BB defend range กว้างรวม Ax ทุกแบบ: A8s, A3s, AJ, AT ล้วนใน calling range. Turn Ace = BB อาจ hit มือที่ beat QQ ได้
-  <br><b>• Range BB หลัง call J83 แล้วเห็น Ace:</b> AJ (two pair), A8 (two pair), A3 (two pair), Ax-pair-now ทุก combo = เป็นต่อ QQ แล้ว → Check back ดีกว่า bet into เขา`,
+  why:`<b>เฉลย: Check (pot control)</b> — A♦ เป็นใบที่ตีเข้า range ของ CO เต็มๆ: AQ/AJs/ATs ที่ call flop ตอนนี้กลายเป็น top pair
+  <br>QQ เพิ่งลดชั้นจาก "overpair ที่นำ" เป็น <span class="k">bluff-catcher</span> — เบทต่อ = เอาเงินไปให้ Ax และไล่มือที่เราชนะ (66-JJ) ออกทั้งหมด
+  <br><b>• Check ไม่ใช่ความอ่อนแอ:</b> มันคือการควบคุมขนาด pot ให้เรายัง call ได้ 1 ตาโดยไม่ต้องเสี่ยงทั้งกอง`,
   deep:`<b>เจาะลึก</b><br>
-  <b>• Range BB บน J83A:</b> Ax combos hit (~40% ของ defend range). QQ ตอนนี้ beat แค่: JJ (under set), 88/33 (lower set, แต่ A overcards... still beat), bluffs, middle pairs. แพ้: AJ, A8, A3, Ax (one pair top pair)
-  <br><b>• Check-call vs Check-fold turn:</b> Check แล้ว call river เล็กๆ เป็น option ถ้า read ว่า BB บลัฟ. Check-fold ถ้า BB overbets river
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> เรามี AA แทน QQ → bet ใหญ่ (ตี top set). Turn K แทน A → bet ½ pot (KK ใน range, QQ ยัง okay). BB เป็น fit-or-fold → bet (พวกเขา fold AK ที่ไม่ hit flop)`
+  <b>• กฎ overcard:</b> ถ้า turn เปิดใบที่สูงกว่า pair ของเรา และใบนั้นอยู่ใน range คู่ต่อสู้หนาแน่น → หยุดเบท. A คือใบที่หนาแน่นที่สุดใน range ทุกคน
+  <br><b>• เราบล็อกอะไรบ้าง:</b> ไม่บล็อก Ax เลย — ไม่มี A ในมือเรา = combo Ax ของเขาครบทุกใบ นี่คือเหตุผลเชิงตัวเลขที่ต้องระวัง
+  <br><b>• ถ้า check แล้วเขาเบท:</b> เราจ่าย 1 ตาได้ (ราคาถูกพอ) แต่ถ้าโดนอัดทั้ง turn + river ราคาแพง = สัญญาณว่าเราแพ้แล้ว
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> ถ้า turn เป็น 3♣ (brick) → เบทต่อ ⅓-½ เก็บ value. ถ้าเราถือ AQ → turn A คือ nut-ish ควรเบทเลย`
 },
 {
-  id:'cg_t4', cat:'postflop',
+  id:'cgh4d', cat:'postflop', step:'4/5', hidden:true, nextSpotId:'cgh4e',
   stack:'100bb',
-  pot:10.5, toCall:0,
-  board:['9c','8d','2s','7c'], hero:['Jh','Th'], heroLine:'BTN • 100bb',
-  stacks:[['BTN',95],['BB',95]],
+  pot:60.5, toCall:15,
+  board:['8s','5d','2h','Ad'], hero:['Qh','Qd'], heroLine:'SB • 100bb',
+  stacks:[['CO',100],['BTN',100],['SB',100],['BB',100]],
   streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'YOU', a:'raise', amt:'2.5'},{pos:'SB', a:'fold'},{pos:'BB', a:'call'}]},
-    {name:'Flop', acts:[{pos:'BB', a:'check'},{pos:'YOU', a:'cbet', amt:'2.5'},{pos:'BB', a:'call'}]},
-    {name:'Turn', acts:[{pos:'BB', a:'check'}]}
+    {name:'Preflop', acts:[{pos:'UTG HJ',a:'fold'},{pos:'CO',a:'raise',amt:'2.5'},{pos:'BTN',a:'call'},{pos:'YOU',a:'squeeze',amt:'12'},{pos:'BB',a:'fold'},{pos:'CO',a:'call'},{pos:'BTN',a:'fold'}]},
+    {name:'Flop', acts:[{pos:'YOU',a:'cbet',amt:'9'},{pos:'CO',a:'call'}]},
+    {name:'Turn', acts:[{pos:'YOU',a:'check'},{pos:'CO',a:'bet',amt:'15'}]}
   ],
-  q:'J♥T♥ บน BTN — Turn 7♣ (ตี straight 7-8-9-T-J!), BB check — ทำอย่างไร?',
-  opts:[{k:'call',label:'Check'},{k:'raise',label:'Bet',sub:'½ pot'},{k:'raise',label:'Bet',sub:'¾ pot'}],
-  best:2, ok:[1],
-  why:`<b>เฉลย: Bet ¾ pot</b> — J-high straight บน 9872 เป็น value hand สุดแรง — bet ใหญ่เพื่อ build pot
-  <br>BB range บน flop 982 include: 9x pairs, 8x pairs, draws (JT, 76, 65) — ทุก combo ที่มีอยู่ใน hand เกือบ call bet ใหญ่เพราะ board ไม่ scary สำหรับเขา
-  <br><b>• Range BB หลัง 9-8-2 call แล้วเห็น 7:</b> 9x still strong (call), 76s ตี straight เช่นกัน (chop หรือ แพ้ถ้า JT > 76), 65s ตี straight ด้วย`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• Straight เรา vs BB's potential straights:</b> JT = J-high straight (7-8-9-T-J). BB ที่ hit straight: 76s = 6-7-8-9-T (T-high = แพ้เรา!), 65s = 5-6-7-8-9 (9-high = แพ้เรา!), J6s = 6-7-8-9-T? ไม่ครบ. JT ของเราชนะ straight เกือบทุก combo
-  <br><b>• ทำไม ¾ pot แทน ½ pot:</b> Board ยังไม่มี flush draw (rainbow). BB มี 9x, 8x ที่จะ call bet ใหญ่ (คิดว่าเป็น top pair). Stack ยังลึก → build pot ก่อน river shove
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> Turn completes flush (board 9♣8♣2♠7♣) → bet ½ pot (scared of losing to flush). BB leads turn → raise (เขาตี straight หรือ two pair ที่ยังแพ้เรา)`
-},
-{
-  id:'cg_t5', cat:'postflop',
-  stack:'100bb',
-  pot:11.5, toCall:0,
-  board:['Ks','Qc','7d','3h'], hero:['Ad','Kd'], heroLine:'BTN • 100bb',
-  stacks:[['BTN',94],['BB',94]],
-  streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'YOU', a:'raise', amt:'2.5'},{pos:'SB', a:'fold'},{pos:'BB', a:'call'}]},
-    {name:'Flop', acts:[{pos:'BB', a:'check'},{pos:'YOU', a:'cbet', amt:'3'},{pos:'BB', a:'call'}]},
-    {name:'Turn', acts:[{pos:'BB', a:'check'}]}
-  ],
-  q:'A♦K♦ บน BTN — Turn 3♥ brick (board K♠Q♣7♦3♥), BB check — barrel ต่อหรือ check?',
-  opts:[{k:'call',label:'Check'},{k:'raise',label:'Bet',sub:'½ pot'}],
+  q:'เรา check → CO เบท 15bb เข้า pot 45.5 (⅓ pot). จ่าย 15 เพื่อชิง 60.5 — เอาไง?',
+  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'15bb'},{k:'raise',label:'Raise',sub:'45bb'}],
   best:1,
-  why:`<b>เฉลย: Bet ½ pot (Double Barrel)</b> — TPTK (AK บน K-high board) ยังแข็งมาก แม้ Q บน board อาจ scary
-  <br>3♥ เป็น brick — ไม่ complete flush draw, ไม่ connect กับ draw. BB range ที่ call flop KQ7 include: QJ, QT, JT (str draw), 87 (draw) ล้วน miss turn 3♥
-  <br><b>• Range BB หลัง call K♠Q♣7♦:</b> Qx, Kx ที่ weaker, draws (JT, 86, 87). Turn 3h: ไม่มีอะไร complete → หลาย combo fold to barrel`,
+  why:`<b>เฉลย: Call</b> — ราคา 15 เข้า pot 60.5 = ต้องการแค่ <span class="k">~25% equity</span> ซึ่ง QQ มีเกินแน่นอน
+  <br>CO เบทเล็ก (⅓ pot) หลังเรา check = size ที่ทั้ง Ax และ bluff ใช้ — range เบทของเขากว้าง ไม่ได้แปลว่า A เสมอ
+  <br><b>• มือที่เรายังชนะ:</b> 66-JJ ที่ตัดสินใจเบท, KQ/QJ ที่ bluff, 76s/97s ที่พลาด — รวมกันมากพอให้ call ตาเดียวคุ้ม
+  <br><b>• ทำไมไม่ raise:</b> raise ทำให้เหลือแต่มือที่ชนะเรา (Ax ขึ้นไป) — เรากำลัง <b>bluff-catch</b> ไม่ใช่ value bet`,
   deep:`<b>เจาะลึก</b><br>
-  <b>• Board KQ73 — ใครได้เปรียบ:</b> BTN (PFR) มี AK, KQ, KJ, KK, QQ, 77, 33 ใน range. BB มี KJs, K9s, Q9s, J8s. AK = TPTK ที่ยังดีที่สุด vs BB range. Double barrel ดึงมูลค่าจาก Kx ที่ weaker และ made draws
-  <br><b>• ½ pot (5.75bb) vs check:</b> Check อาจ invite bluff จาก BB หรือ turn pot ขนาดเล็กบน river ที่เราไม่แน่ใจ. Bet สร้าง clarity: ถ้าโดน raise → review (possible KQ, QQ, 77)
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> Turn Q (QQ pair) → check (BB มี trip Q หรือ full house). Turn flush card → barrel สูงกว่า ½ (protect ทันที). BB donk turn → call/raise with TPTK`
+  <b>• Pot odds:</b> 15/(60.5+15) = 19.9% เทียบ equity QQ vs range เบท turn ของ CO ≈ 40-45% → call ห่างเส้นมาก
+  <br><b>• ทำไมต้อง call แค่ตาเดียวไม่ใช่ทั้งกอง:</b> แผนคือ "จ่ายราคาถูกเพื่อดู river" ไม่ใช่ "ต้องไปให้ถึง showdown ทุกราคา" — ราคาที่ river จะเป็นตัวตัดสิน
+  <br><b>• ระวังกับดัก:</b> ถ้า CO เบทเล็ก turn แล้วเบทใหญ่ river นั่นคือรูปแบบ value ที่ชัดที่สุด (บีบให้เราจ่ายทีละขั้น)
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> ถ้า CO เบท ¾ pot ที่ turn แทน → QQ กลายเป็น marginal มาก (fold ได้ vs คนแน่น). ถ้าเราถือ Q♦ + flush draw ก็ยิ่ง call ง่าย`
+},
+{
+  id:'cgh4e', cat:'postflop', step:'5/5', hidden:true,
+  stack:'100bb',
+  pot:110.5, toCall:35,
+  board:['8s','5d','2h','Ad','7c'], hero:['Qh','Qd'], heroLine:'SB • 100bb',
+  stacks:[['CO',100],['BTN',100],['SB',100],['BB',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'UTG HJ',a:'fold'},{pos:'CO',a:'raise',amt:'2.5'},{pos:'BTN',a:'call'},{pos:'YOU',a:'squeeze',amt:'12'},{pos:'BB',a:'fold'},{pos:'CO',a:'call'},{pos:'BTN',a:'fold'}]},
+    {name:'Flop', acts:[{pos:'YOU',a:'cbet',amt:'9'},{pos:'CO',a:'call'}]},
+    {name:'Turn', acts:[{pos:'YOU',a:'check'},{pos:'CO',a:'bet',amt:'15'},{pos:'YOU',a:'call'}]},
+    {name:'River', acts:[{pos:'YOU',a:'check'},{pos:'CO',a:'bet',amt:'35'}]}
+  ],
+  q:'River 7♣ — เรา check, CO อัด <b>35bb</b> เข้า pot 75.5. เราเหลือ 64bb. QQ ยังพอไหวไหม?',
+  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'35bb'},{k:'shove',label:'All-in',sub:'64bb'}],
+  best:0,
+  reveal:{pos:'CO', cards:['As','Kc'], note:'เราพับ — CO เปิด A♠K♣ (top pair top kicker)<br>พับถูก: ประหยัด 35bb'},
+  result:'lose',
+  why:`<b>เฉลย: Fold</b> — ไล่ดู <span class="k">story</span> ของ CO ทั้งมือ: call squeeze OOP → call flop → เบท turn ตอน A ลง → เบทใหญ่ river
+  <br>ไลน์นี้แทบไม่มี bluff เลย เพราะ (1) บอร์ดไม่มี draw ที่พลาด — ♦ มีแค่ 2 ใบ (5♦A♦) จึงไม่เคยมี flush draw ให้ bluff ตอนจบ (2) เขาเป็นฝ่ายเบทตอน A ลง = ตรงกับ Ax เป๊ะ
+  <br><b>• เลขบอกว่าอะไร:</b> จ่าย 35 ชิง 110.5 = ต้องถูก 32% ของเวลา แต่ range ที่เบทใหญ่ตรงนี้มี bluff ไม่ถึง 20%
+  <br><br>🏁 <b>จบมือ:</b> เราพับ CO เปิด <b>A♠K♣</b> top pair top kicker — <b>พับถูก</b>
+  <br><span class="k">มือนี้เสีย 36bb</span> · แต่ถ้า call river จะเสีย 71bb — การพับคือการประหยัด 35bb`,
+  deep:`<b>เจาะลึก / สรุปมือ</b><br>
+  <b>• กฎ "นับ bluff ให้ได้ก่อน call":</b> ก่อนจะจ่าย ให้ลิสต์มือ bluff ที่เป็นไปได้จริงๆ. ที่นี่: 96s? T9s? — แทบไม่มี combo ที่เล่นไลน์นี้ ในขณะที่ Ax มีเป็นสิบ combo
+  <br><b>• Board ที่ไม่มี draw = bluff น้อย:</b> คนจะ bluff river เมื่อมี draw ที่พลาด. 8♠5♦2♥A♦7♣ ไม่มี flush ที่พลาด — bluff จึงต้องเป็นการโกหกล้วนซึ่งหายาก
+  <br><b>• อย่ายึดติดกับ "ลงไปเยอะแล้ว":</b> 36bb ที่ลงไปคือเงินของหม้อ ไม่ใช่ของเรา — การตัดสินใจมีแค่ "35bb นี้คุ้มไหม"
+  <br><b>• สรุปมือ:</b> squeeze ถูก → c-bet ถูก → check turn ถูก → call turn ถูก → fold river ถูก. <b>เล่นถูกทุกตาแล้วยังเสียเงิน = โป๊กเกอร์ปกติ</b> สิ่งที่วัดฝีมือคือเสียน้อยที่สุดในมือที่แพ้`
 },
 
-/* ==================== RIVER ==================== */
+/* ============================================================
+   มือ 5 — BB 9♠8♠ · defend → combo draw check-raise → turn ตี nut straight → เก็บเต็ม
+   ============================================================ */
 {
-  id:'cg_r1', cat:'postflop',
+  id:'cgh5a', cat:'preflop', step:'1/4', nextSpotId:'cgh5b',
   stack:'100bb',
-  pot:11.5, toCall:0,
-  board:['Jc','9c','4h','2d','8s'], hero:['Ac','5c'], heroLine:'BTN • 100bb',
-  stacks:[['BTN',95],['BB',95]],
-  streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'YOU', a:'raise', amt:'2.5'},{pos:'SB', a:'fold'},{pos:'BB', a:'call'}]},
-    {name:'Flop', acts:[{pos:'BB', a:'check'},{pos:'YOU', a:'cbet', amt:'3'},{pos:'BB', a:'call'}]},
-    {name:'Turn', acts:[{pos:'BB', a:'check'},{pos:'YOU', a:'check'}]},
-    {name:'River', acts:[{pos:'BB', a:'check'}]}
-  ],
-  q:'A♣5♣ บน BTN — River 8♠ (J♣9♣4♥2♦8♠), flush miss — bluff หรือ give up?',
-  opts:[{k:'call',label:'Check (Give Up)'},{k:'raise',label:'Bluff Bet',sub:'½-¾ pot'}],
-  best:1,
-  why:`<b>เฉลย: Bluff Bet</b> — A♣ เป็น <span class="k">blocker ที่ดี</span>: ลด combo A♣x♣ ใน BB range (nut flush draw ที่ miss)
-  <br>BB check 3 streets = range อ่อนแอ: ส่วนใหญ่เป็น Jx/9x mid-pair ที่ bluff catch ยาก. 8♠ river ไม่ complete draw ของ BB → หลาย hands fold
-  <br><b>• Range BB บน J924-8 (check 3 streets):</b> Jx (J8s? fold turn bet ไปแล้ว mostly), 9x mid-pair, Qx/Kx float ที่ไม่ hit. ส่วนใหญ่ fold ถ้าเราเดิมพัน`,
+  pot:4, toCall:1.5,
+  hero:['9s','8s'], heroLine:'BB • 100bb',
+  stacks:[['BTN',100],['BB',100]],
+  streets:[{name:'Preflop', note:'มือใหม่ · เราอยู่ BB', acts:[{pos:'UTG HJ CO',a:'fold'},{pos:'BTN',a:'raise',amt:'2.5'},{pos:'SB',a:'fold'}]}],
+  q:'9♠8♠ ใน BB — BTN steal 2.5bb. จ่ายอีก 1.5bb ได้ pot 4bb. เล่นยังไง?',
+  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'1.5bb'},{k:'raise',label:'3-Bet',sub:'11bb'}],
+  best:1, ok:[2],
+  why:`<b>เฉลย: Call (defend)</b> — 98s คือมือ BB defend มาตรฐาน: จ่าย 1.5 เพื่อชิง 4 = ต้องการแค่ <span class="k">27% equity</span>
+  <br>vs BTN steal range ~45% เรามี equity ~40% อยู่แล้ว และที่สำคัญกว่านั้นคือ <b>playability</b> — suited connector ตี flop ได้หลายทาง (flush draw, straight draw, two pair) ทำให้ implied odds สูง
+  <br><b>• 3-Bet ก็ทำได้ (ok):</b> 98s เป็น bluff candidate ได้ แต่ combo แบบนี้ realize equity ได้ดีกว่าเมื่อ pot เล็ก — ปล่อยให้ A5s/K5s ทำหน้าที่ 3-bet bluff แทน`,
   deep:`<b>เจาะลึก</b><br>
-  <b>• ทำไม A♣ blocker สำคัญ:</b> BB ที่ call flop J♣9♣4♥ มักมี flush draws (Kx♣, Qx♣, Tx♣). A♣ ของเราลด nut flush draw ที่ miss (A♣Kx จะโดน block) → BB range บน river อ่อนลง
-  <br><b>• ทำไมไม่ check:</b> A♣5♣ = A-high เท่านั้น. At showdown แพ้ทุก pair ใน BB range. Bluff ดีกว่า check เพราะ fold equity vs Jx/9x/Kx-high ที่ check-give-up
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> River ทำ 4-card straight หรือ flush บน board → check (BB อาจ call กับ pair ที่ now beats us). BB leads river → fold (เราแพ้ call range ของเขา). A♣ blocker ไม่มี → bluff น้อยลง`
+  <b>• ทำไม BB defend ต้องกว้าง:</b> เพราะเราลง blind 1bb ไปแล้ว ทุกครั้งที่พับคือการทิ้ง 1bb ทันที — คนที่ defend แคบเกินจะโดน BTN ปล้นจนหมด
+  <br><b>• ราคาสำคัญกว่าไพ่:</b> vs open 2.5bb เรา defend ~40%+ แต่ถ้า BTN open 4bb เราต้อง defend แคบลงมาก (98s ยังพอ, 74s ทิ้ง)
+  <br><b>• Suited connector ต่างจาก offsuit ยังไง:</b> 98s ตี flush draw ได้ 11% ของ flop + straight draw อีก ~20% = มี "มือที่เล่นต่อได้" บ่อยกว่า 98o เกือบเท่าตัว
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> ถ้า SB ยังไม่ acted (มีคนหลังเรา) → ระวัง squeeze. ถ้า BTN เป็น nit ที่ open 20% → 98s dominate น้อยลง, ยัง call ได้แต่ระวัง postflop`
 },
 {
-  id:'cg_r2', cat:'postflop',
+  id:'cgh5b', cat:'postflop', step:'2/4', hidden:true, nextSpotId:'cgh5c',
   stack:'100bb',
-  pot:41.5, toCall:20,
-  board:['8d','5c','3s','2h','Kd'], hero:['9s','9d'], heroLine:'BTN • 100bb',
-  stacks:[['BTN',80],['BB',80]],
+  pot:7.5, toCall:2,
+  board:['Js','7s','2d'], hero:['9s','8s'], heroLine:'BB • 100bb',
+  stacks:[['BTN',100],['BB',100]],
   streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'YOU', a:'raise', amt:'2.5'},{pos:'SB', a:'fold'},{pos:'BB', a:'call'}]},
-    {name:'Flop', acts:[{pos:'BB', a:'check'},{pos:'YOU', a:'cbet', amt:'3'},{pos:'BB', a:'call'}]},
-    {name:'Turn', acts:[{pos:'BB', a:'check'},{pos:'YOU', a:'bet', amt:'5'},{pos:'BB', a:'call'}]},
-    {name:'River', acts:[{pos:'BB', a:'bet', amt:'20'}]}
+    {name:'Preflop', acts:[{pos:'UTG HJ CO',a:'fold'},{pos:'BTN',a:'raise',amt:'2.5'},{pos:'SB',a:'fold'},{pos:'YOU',a:'call'}]},
+    {name:'Flop', acts:[{pos:'YOU',a:'check'},{pos:'BTN',a:'cbet',amt:'2'}]}
   ],
-  q:'9♠9♦ บน BTN — River K♦ ลง, BB overbet 20bb into 21.5bb — call หรือ fold?',
-  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'20bb'}],
-  best:0, ok:[1],
-  why:`<b>เฉลย: Fold (Close spot)</b> — BB overbet บน K♦ river = range แคบมาก (polarized สูงสุด)
-  <br>BB call สองครั้ง (flop + turn) บน 853-2 แล้ว overbet river K: range value = KK (set), K8s, K5s, K3s, K2s (two pair), 22/33/55 (sets บน lower streets)
-  <br><b>• Pot odds:</b> 20/61.5 = 32.5%. 99 beat BB เฉพาะ bluffs. แต่ overbet range value:bluff มักเป็น 70:30 → 30% bluff = ต้องชนะ 33% → marginal fold`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• ทำไม BB overbet river บน K:</b> K เป็น good bluff card (BTN range มี AK, KQ ที่ call — BB bluff ด้วย Ax/Jx/6x-high ที่แพ้ทุก pair). แต่ value range ของ BB ก็มี KK, K8s (call flop with backdoor straight + pair), K5s/K3s (two pair)
-  <br><b>• 99 vs BB overbet range:</b> 99 beats: bluffs (Ax-high, Jx-high). 99 loses: KK (1 combo, probably fold pre), K8s, K5s, K3s, K2s, 22, 33, 55. จำนวน value > bluff → fold slightly better
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> BB เป็น bluff-heavy player (bluff river บ่อย) → call ได้. River brick แทน K → call สบาย (99 ชนะมากกว่า). เรา IP กับ TT แทน 99 → call ได้ (pair สูงกว่า)`
-},
-{
-  id:'cg_r3', cat:'postflop',
-  stack:'100bb',
-  pot:28.5, toCall:8,
-  board:['Ah','Jd','3c','9d','Td'], hero:['Ts','Tc'], heroLine:'BTN • 100bb',
-  stacks:[['BTN',80],['BB',80]],
-  streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'YOU', a:'raise', amt:'2.5'},{pos:'SB', a:'fold'},{pos:'BB', a:'call'}]},
-    {name:'Flop', acts:[{pos:'BB', a:'check'},{pos:'YOU', a:'cbet', amt:'2.5'},{pos:'BB', a:'call'}]},
-    {name:'Turn', acts:[{pos:'BB', a:'check'},{pos:'YOU', a:'bet', amt:'5'},{pos:'BB', a:'call'}]},
-    {name:'River', acts:[{pos:'BB', a:'bet', amt:'8'}]}
-  ],
-  q:'T♠T♣ บน BTN — River T♦ ตี SET! (A♥J♦3♣9♦T♦), BB leads 8bb — ทำอย่างไร?',
-  opts:[{k:'call',label:'Call',sub:'8bb'},{k:'raise',label:'Raise',sub:'~30bb'}],
-  best:1,
-  why:`<b>เฉลย: Raise</b> — Set of Tens บน river = มือที่แข็งมาก ต้อง raise สร้าง value
-  <br>BB leads 8bb into 20.5bb (small lead) = range ไม่ polarized มาก: อาจเป็น Jx/9x ที่ bluff ได้ หรือ two pair (AJ, A9, J9)
-  <br><b>• Range BB ที่ lead 8bb บน AJ39T:</b> AJ (two pair, value lead), A9s (two pair), J9s (two pair, straight), Jx bluff, Tx? (เขาตีได้ TT แต่ตีเหมือนกัน). Set ของเราชนะทุก combo ยกเว้น QK (straight) = Broadway`,
-  deep:`<b>เจาะลึก</b><br>
-  <b>• Broadway straight risk:</b> Board AJT93 → AKQJT = royal straight (AK) หรือ KQJ9T (KQ). KQ ใน BB range defend vs BTN: มีประมาณ 12 combos. AK → fold pre vs BTN usually (but BB can have AK). เรายังเป็นต่อ ~80% ของ BB range
-  <br><b>• Raise sizing:</b> 8 → 28-30bb: ถ้า BB has AJ/A9 → call (top two pair vs river set = classic stack-off). ถ้า BB has bluff → fold (เราไม่เสียอะไร). ถ้า BB has KQ → เขา re-raise all-in → call (เรา lose แต่ uncommon)
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> BB jams river แทน small lead → call (set vs jam, likely value vs more bluffs). Board 4-flush (T♦ ทำ flush board AJd-9d-Td) → raise ยังดี (set ชนะ flushes ยกเว้น higher flush)`
-},
-{
-  id:'cg_r4', cat:'postflop',
-  stack:'100bb',
-  pot:10.5, toCall:0,
-  board:['Tc','9d','8s','4h','Js'], hero:['7s','6s'], heroLine:'BB • 100bb',
-  stacks:[['BTN',95],['BB',95]],
-  streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ CO', a:'fold'},{pos:'BTN', a:'raise', amt:'2.5'},{pos:'SB', a:'fold'},{pos:'YOU', a:'call'}]},
-    {name:'Flop', acts:[{pos:'YOU', a:'check'},{pos:'BTN', a:'cbet', amt:'2.5'},{pos:'YOU', a:'call'}]},
-    {name:'Turn', acts:[{pos:'YOU', a:'check'},{pos:'BTN', a:'check'}]},
-    {name:'River', note:'ตาคุณ — OOP ก่อน', acts:[]}
-  ],
-  q:'7♠6♠ ใน BB — River J♠ ตี straight 7-8-9-T-J! — bet เท่าไร?',
-  opts:[{k:'call',label:'Check'},{k:'raise',label:'Bet',sub:'½ pot'},{k:'raise',label:'Bet',sub:'¾ pot'}],
+  q:'Flop J♠7♠2♦ — เราได้ <b>flush draw + gutshot</b> (T ตี straight). เรา check, BTN c-bet 2bb. ทำไง?',
+  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'2bb'},{k:'raise',label:'Check-Raise',sub:'8bb'}],
   best:2, ok:[1],
-  why:`<b>เฉลย: Bet ¾ pot</b> — J-high straight (7-8-9-T-J) เป็นมือแข็งมาก ควร bet ใหญ่
-  <br>BTN ที่ check back turn บน T984 = range ไม่แข็งมาก (miss c-bet ไปแล้วก่อน). River J: BTN อาจ hold Jx ที่ call ¾ pot
-  <br><b>• Range BTN check turn บน T984:</b> Tx pair, 9x pair, KJ/QJ ที่ miss flop c-bet → J บน river = top pair ใหม่ → call bet เราได้!`,
+  why:`<b>เฉลย: Check-Raise 8bb</b> — นี่คือ <span class="k">combo draw</span> ที่แข็งที่สุดกลุ่มหนึ่ง: 9 outs flush + 3 outs straight (T) = <b>12 outs ≈ 45%</b> ที่จะตีถึง river
+  <br>เรามี equity เกือบเท่ากับมือที่นำอยู่ + fold equity จาก c-bet range ที่กว้างของ BTN (เขาเบททั้ง range บน board แบบนี้)
+  <br><b>• ทำไม raise ดีกว่า call:</b> OOP ถ้าแค่ call เราจะต้องเดาทั้ง turn และ river. raise ทำให้เราเป็นฝ่ายกำหนดราคาและได้ pot ทันทีเมื่อเขาพับ
+  <br><b>• Call ก็รับได้ (ok):</b> ราคาถูกมาก (2 เข้า 7.5) — เก็บ range ไว้เล่น turn ก็เป็นไลน์ที่ใช้ได้`,
   deep:`<b>เจาะลึก</b><br>
-  <b>• Straight strength บน T984J:</b> 76 = J-high straight. Beat by: KQ (K-high straight) = มีในrange? BTN open กว้าง 45% รวม KQ. KQ = 12 combos ที่ชนะเรา. แต่ KQ hit KQJT9 straight = BTN jam ไม่ใช่ fold → ถ้าโดน raise → re-raise → ยอม lose แต่ bet ¾ ยังคุ้ม
-  <br><b>• ทำไม ¾ pot แทน ½:</b> Pot เล็ก (10.5bb) → ¾ = 7.9bb. BTN ที่มี Jx (top pair) จะ call 7.9bb เข้า pot 18.4bb อย่างง่ายดาย. ½ เก็บ value น้อยกว่า. Pot ขนาดเล็กทำให้ raise ไม่ "commit" มาก
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> BTN leads river → raise (เขามี Jx, ชนะ) หรือ call (ถ้าสงสัย KQ). River brick 5 → ½ pot value (range BTN ที่ call narrow กว่า)`
+  <b>• นับ outs ให้ถูก:</b> flush 9 ใบ + T ที่ไม่ใช่ ♠ อีก 3 ใบ = 12 clean outs. ใช้กฎ ×4 ที่ flop → ~45% ถึง river (แต่ถ้าจะเห็นแค่ turn ใช้ ×2 = ~24%)
+  <br><b>• Fold equity บวกกับ equity จริง:</b> raise 8 ชิง 9.5 → ต้องการ fold ~46% ถึงจะกำไรทันที แต่เราไม่ต้องการขนาดนั้นเพราะโดน call ก็ยังมี 45%
+  <br><b>• Size 8bb (4x ของ c-bet):</b> check-raise บน board ที่มี draw ต้องใหญ่พอจะ deny equity — 3x เล็กเกินไป ให้ราคาถูกกับ overcard
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> ถ้าเรามีแค่ gutshot ล้วน → call หรือ fold. ถ้า board เป็น J♠7♠2♠ (monotone) → เราถือ 2 ♠ ใน 4 ใบ = draw อ่อนลงมาก ควรแค่ call`
 },
 {
-  id:'cg_r5', cat:'postflop',
+  id:'cgh5c', cat:'postflop', step:'3/4', hidden:true, nextSpotId:'cgh5d',
   stack:'100bb',
   pot:21.5, toCall:0,
-  board:['7d','3c','2s','5h','Kd'], hero:['Ac','Ah'], heroLine:'CO • 100bb',
-  stacks:[['CO',89],['BB',89]],
+  board:['Js','7s','2d','Td'], hero:['9s','8s'], heroLine:'BB • 100bb',
+  stacks:[['BTN',100],['BB',100]],
   streets:[
-    {name:'Preflop', acts:[{pos:'UTG HJ', a:'fold'},{pos:'YOU', a:'raise', amt:'2.5'},{pos:'BTN', a:'fold'},{pos:'SB', a:'fold'},{pos:'BB', a:'call'}]},
-    {name:'Flop', acts:[{pos:'BB', a:'check'},{pos:'YOU', a:'cbet', amt:'3'},{pos:'BB', a:'call'}]},
-    {name:'Turn', acts:[{pos:'BB', a:'check'},{pos:'YOU', a:'bet', amt:'5'},{pos:'BB', a:'call'}]},
-    {name:'River', acts:[{pos:'BB', a:'check'}]}
+    {name:'Preflop', acts:[{pos:'UTG HJ CO',a:'fold'},{pos:'BTN',a:'raise',amt:'2.5'},{pos:'SB',a:'fold'},{pos:'YOU',a:'call'}]},
+    {name:'Flop', acts:[{pos:'YOU',a:'check'},{pos:'BTN',a:'cbet',amt:'2'},{pos:'YOU',a:'raise',amt:'8'},{pos:'BTN',a:'call'}]},
+    {name:'Turn', note:'ตาคุณ — OOP เล่นก่อน', acts:[]}
   ],
-  q:'A♣A♥ ที่ CO — River K♦ ลง (7♦3♣2♠5♥K♦), BB check — bet หรือ check?',
-  opts:[{k:'call',label:'Check'},{k:'raise',label:'Bet',sub:'½ pot'},{k:'raise',label:'Bet',sub:'¾ pot'}],
-  best:1, ok:[2],
-  why:`<b>เฉลย: Bet ½ pot</b> — AA เป็น overpair แข็งบน board 7325K ต้อง extract value
-  <br>BB call 2 streets บน 732-5 = มี Kx บ้าง (K7s, K5s, K3s, K2s), pairs กลาง (66, 55, 44), draws. River K: Kx กลายเป็น top pair → call ½ pot ได้สบาย
-  <br><b>• Range BB call สองครั้ง บน 7325:</b> 77/33/22/55 (sets, ชนะเรา), 65s (straight), Kx (backdoor), 64s (gut+bd). K บน river hit Kx → เขา call bet เราด้วย top pair`,
+  q:'Turn T♦ — เราตี <b>straight 7-8-9-10-J</b> (nuts!) แถมยังมี flush draw. pot 21.5bb เราเหลือ 89.5bb',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'½ pot'},{k:'raise',label:'Bet',sub:'¾ pot'}],
+  best:2, ok:[1],
+  why:`<b>เฉลย: Bet ¾ pot (~16bb)</b> — เรามี <span class="k">nut straight</span> (บนบอร์ด J-T-7-2 มือเดียวที่ทำ straight ได้คือ 9-8 = มือเรา)
+  <br>ใบ T ยังช่วย range ของ BTN ด้วย (KQ ได้ gutshot, Tx ได้ pair, QJ/AJ ยังคิดว่านำ) — <b>นี่คือ turn ที่ต้องเบทใหญ่</b>
+  <br><b>• ทำไมไม่ slowplay:</b> เราเป็นคน check-raise flop เอง range เราแข็งอยู่แล้วในสายตาเขา การ check turn จะทำให้เขา check กลับด้วย Jx และเราเสียทั้ง street
+  <br><b>• ยังมี flush draw สำรอง:</b> แม้โดน raise ก็ยังมี ♠ เป็น backup — เล่นเดินหน้าได้เต็มที่`,
   deep:`<b>เจาะลึก</b><br>
-  <b>• Danger cards ที่ beat AA:</b> 77 (set, มี 3 combos), 33 (set), 22 (set), 55 (set), 65s (straight บน 7235 → แล้ว K ไม่ affect). ถ้า BB มี sets = เขา raise turn มักจะ (ต้องการ charge draws). ถ้ายัง call passively → อาจไม่ใช่ set
-  <br><b>• ½ pot vs ¾ pot:</b> ½ ดึง Kx top pair + mid-pairs ที่ think เราบลัฟ. ¾ อาจ fold Kx weak (K2s) ที่ scared. เลือก ½ เพื่อ maximize value range ที่กว้างกว่า
-  <br><b>• อะไรเปลี่ยนคำตอบ:</b> BB check-raised turn → be more careful (possible sets). River 4 แทน K → bet ¾ (board straight 2345 อาจ scare, แต่ AA ยังดีกว่า check). BB leads river → call (เขาตี Kx หรือ set)`
-}
+  <b>• ตรวจ nuts ให้แน่ก่อนเบทใหญ่:</b> board J♠7♠2♦T♦ — straight ต้องใช้ 9-8 (เรา) เท่านั้น. K-Q ต้องรอ 9 ที่ river. set มีได้ (JJ/TT/77/22) แต่แพ้ straight
+  <br><b>• Sizing plan:</b> pot 21.5 → เบท 16 → pot 53.5 → river เบท ~40 = ได้เงินเข้ากองเยอะโดยไม่ต้อง jam ให้เขาตกใจ
+  <br><b>• ระวังใบ river ที่ไม่ดี:</b> 9 หรือ K จะทำให้ KQ ตี straight ใหญ่กว่า, ♦ ใบที่ 3 ทำให้ flush ♦ ลง — อีกเหตุผลที่ต้องเก็บเงินตอนนี้
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> ถ้า turn เป็น ♠ (flush เรามา) → ยังเบทใหญ่แต่ระวัง ♠ สูงกว่า. ถ้า turn brick → เบทเล็กลงเพราะเรายังเป็นแค่ draw`
+},
+{
+  id:'cgh5d', cat:'postflop', step:'4/4', hidden:true,
+  stack:'100bb',
+  pot:53.5, toCall:0,
+  board:['Js','7s','2d','Td','3c'], hero:['9s','8s'], heroLine:'BB • 100bb',
+  stacks:[['BTN',100],['BB',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'UTG HJ CO',a:'fold'},{pos:'BTN',a:'raise',amt:'2.5'},{pos:'SB',a:'fold'},{pos:'YOU',a:'call'}]},
+    {name:'Flop', acts:[{pos:'YOU',a:'check'},{pos:'BTN',a:'cbet',amt:'2'},{pos:'YOU',a:'raise',amt:'8'},{pos:'BTN',a:'call'}]},
+    {name:'Turn', acts:[{pos:'YOU',a:'bet',amt:'16'},{pos:'BTN',a:'call'}]},
+    {name:'River', note:'ตาคุณ — OOP เล่นก่อน · เหลือ 73.5bb', acts:[]}
+  ],
+  q:'River 3♣ (brick) — straight ของเรายังเป็น <b>nuts</b>. pot 53.5bb เราเหลือ 73.5bb. เก็บเท่าไร?',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'⅓ pot'},{k:'raise',label:'Bet',sub:'¾ pot'}],
+  best:2, ok:[1],
+  reveal:{pos:'BTN', cards:['Jd','Ts'], note:'call 40bb แล้วเปิด J♦T♠ (two pair)<br>— straight เราชนะ'},
+  result:'win',
+  why:`<b>เฉลย: Bet ¾ pot (~40bb)</b> — river brick ไม่เปลี่ยนอะไร เรายังถือ nuts (ไม่มี flush ลง, board ไม่ pair → full house เป็นไปไม่ได้)
+  <br>range ที่ call turn ของ BTN เต็มไปด้วย Jx/Tx/two pair/set — มือพวกนี้ <b>จ่ายเบทใหญ่ที่ river</b> เพราะมองไม่เห็นว่าเรามี 9-8 พอดี
+  <br><b>• เบทเล็กคือความผิดพลาดที่แพงที่สุด:</b> เมื่อมี nuts และคู่ต่อสู้มีมือที่จ่ายได้ ทุก bb ที่ไม่ได้เบทคือกำไรที่หายไปตลอดกาล
+  <br><br>🏁 <b>จบมือ — Showdown:</b> BTN call แล้วเปิด <b>J♦T♠</b> (two pair J กับ T) — straight เราชนะ
+  <br><span class="k">มือนี้เก็บ +66.5bb</span> · defend BB → check-raise combo draw → turn ตี nuts → เก็บ 2 street ใหญ่`,
+  deep:`<b>เจาะลึก / สรุปมือ</b><br>
+  <b>• ยืนยันว่าเป็น nuts จริง:</b> J♠7♠2♦T♦3♣ — flush เป็นไปไม่ได้ (♠ แค่ 2, ♦ แค่ 2), full house เป็นไปไม่ได้ (board ไม่มีคู่), straight ใหญ่กว่าต้องใช้ K-Q + 9 ซึ่งไม่มี 9 บนบอร์ด → 9-8 คือ nuts เด็ดขาด
+  <br><b>• ทำไม ⅓ ถึงแย่กว่า (แม้ยัง ok):</b> two pair/set ตรงนี้ call ¾ แน่นอน — การเบท ⅓ คือการคืนเงิน ~20bb ให้เขาฟรีๆ
+  <br><b>• จะ overbet ได้ไหม:</b> ได้ในทฤษฎี (เรามี nuts) แต่ต้องมี bluff ในไลน์เดียวกันด้วย ไม่งั้นคนสังเกตจะพับหมด — ¾ คือจุดที่ทำเงินสม่ำเสมอที่สุด
+  <br><b>• สรุปมือ:</b> เริ่ม 100bb → จบ ~166.5bb. จุดตัดสินคือ check-raise ที่ flop ด้วย draw — ถ้าแค่ call เราจะไม่มี pot ใหญ่ให้เก็บตอนตี nuts`
+},
 
-]; // end CASH_SPOTS
+/* ============================================================
+   มือ 6 — UTG A♣K♦ · เปิด → top pair → river โดน check-raise = พับ TPTK
+   ============================================================ */
+{
+  id:'cgh6a', cat:'preflop', step:'1/5', nextSpotId:'cgh6b',
+  stack:'100bb',
+  pot:1.5, toCall:0,
+  hero:['Ac','Kd'], heroLine:'UTG • 100bb',
+  stacks:[['UTG',100],['BB',100]],
+  streets:[{name:'Preflop', note:'มือใหม่ · เราเป็นคนแรกที่ต้องตัดสินใจ (เหลืออีก 5 คนตามหลัง)', acts:[]}],
+  q:'A♣K♦ จาก UTG (6-max) — ตำแหน่งแย่ที่สุดแต่ไพ่แข็งมาก. เปิดเท่าไร?',
+  opts:[{k:'fold',label:'Fold'},{k:'raise',label:'Raise',sub:'2.5bb'}],
+  best:1,
+  why:`<b>เฉลย: Raise 2.5bb</b> — AKo เป็น top 2% ของไพ่ทั้งหมด เปิดได้จากทุกตำแหน่งรวม UTG แน่นอน
+  <br><b>• สิ่งที่ต้องเตรียมใจ:</b> เราจะเล่น OOP กับทุกคนที่ตามมา — UTG range ต้องแน่น (~15-17%) เพราะมี 5 คนที่ยังไม่ได้ตัดสินใจ
+  <br><b>• AK ไม่ใช่มือที่ตี:</b> AK พลาด flop ~65% ของเวลา — คุณค่าของมันคือ "ตีแล้วเป็น top pair top kicker" และแรงกดดันก่อน flop`,
+  deep:`<b>เจาะลึก</b><br>
+  <b>• UTG range 6-max:</b> ~77+, ATs+, KJs+, QJs, AJo+, KQo ≈ 15-17%. AKo อยู่บนสุดของ range นี้
+  <br><b>• ถ้าโดน 3-bet:</b> AKo call ได้ทุกครั้งที่ 100bb (มี equity ~40% vs range 3-bet ที่แน่น) หรือ 4-bet เป็น mix vs คน 3-bet บ่อย
+  <br><b>• ทำไม 2.5bb พอ:</b> ใน cash ออนไลน์ size เล็กจาก UTG ทำให้ range เราปกป้องได้ดีและ dead money จาก blinds ก็คุ้มแล้ว
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> โต๊ะที่มีคน 3-bet หนัก 2 คนหลังเรา → open ใหญ่ขึ้น (3bb) เพื่อลดจำนวนคน. โต๊ะ passive → 2-2.5bb เก็บ pot บ่อยๆ`
+},
+{
+  id:'cgh6b', cat:'postflop', step:'2/5', hidden:true, nextSpotId:'cgh6c',
+  stack:'100bb',
+  pot:5.5, toCall:0,
+  board:['Ad','9h','6c'], hero:['Ac','Kd'], heroLine:'UTG • 100bb',
+  stacks:[['UTG',100],['BB',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'YOU',a:'raise',amt:'2.5'},{pos:'HJ CO BTN SB',a:'fold'},{pos:'BB',a:'call'}]},
+    {name:'Flop', acts:[{pos:'BB',a:'check'}]}
+  ],
+  q:'BB call → Flop A♦9♥6♣. เราได้ <b>top pair top kicker</b> และมี position. BB check — ทำไง?',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'⅓ pot'},{k:'raise',label:'Bet',sub:'⅔ pot'}],
+  best:1, ok:[2],
+  why:`<b>เฉลย: Bet ⅓ pot (~2bb)</b> — A-high board คือที่ที่คน open ได้เปรียบชัดเจน (Ax อยู่ใน range UTG เยอะกว่า BB มาก)
+  <br>เบทเล็กเก็บ value จาก 9x/6x/pocket และ deny equity ของ overcard ฟรีๆ — ไม่ต้องเบทใหญ่เพราะ board ค่อนข้างแห้ง (มี ♥ ใบเดียว)
+  <br><b>• เป้าหมายของ TPTK:</b> เก็บ 3 street เล็กๆ จากมือกลาง ไม่ใช่การไล่ทุกคนออกด้วยเบทใหญ่`,
+  deep:`<b>เจาะลึก</b><br>
+  <b>• Range advantage คืออะไร:</b> ถ้า board ตีเข้ากับ range เรามากกว่าเขา เราเบทได้ด้วยความถี่สูงและ size เล็ก — A-high คือกรณีตัวอย่างคลาสสิก
+  <br><b>• Range BB ที่ call UTG:</b> suited connectors, suited Ax อ่อน, pocket เล็ก-กลาง, broadway บางส่วน → Ax ที่แข็งกว่าเราแทบไม่มี (AA 3 combos)
+  <br><b>• ⅔ ก็ใช้ได้ (ok):</b> ถ้าคู่ต่อสู้เป็นคนที่ไม่พับ top pair เลย การเบทใหญ่ตั้งแต่ต้นก็ทำเงินได้เหมือนกัน
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> ถ้า flop เป็น 9♥6♥5♥ (ไม่มี A) → AK เป็นแค่ overcard, เบทเป็น bluff ที่ต้องระวัง. ถ้า board A♥9♥6♥ → size ใหญ่ขึ้นเพื่อ charge flush draw`
+},
+{
+  id:'cgh6c', cat:'postflop', step:'3/5', hidden:true, nextSpotId:'cgh6d',
+  stack:'100bb',
+  pot:9.5, toCall:0,
+  board:['Ad','9h','6c','5d'], hero:['Ac','Kd'], heroLine:'UTG • 100bb',
+  stacks:[['UTG',100],['BB',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'YOU',a:'raise',amt:'2.5'},{pos:'HJ CO BTN SB',a:'fold'},{pos:'BB',a:'call'}]},
+    {name:'Flop', acts:[{pos:'BB',a:'check'},{pos:'YOU',a:'cbet',amt:'2'},{pos:'BB',a:'call'}]},
+    {name:'Turn', acts:[{pos:'BB',a:'check'}]}
+  ],
+  q:'Turn 5♦ — BB check อีกครั้ง. เรายังมี TPTK. pot 9.5bb เราเหลือ 95.5bb',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'½ pot'},{k:'raise',label:'Bet',sub:'¾ pot'}],
+  best:1, ok:[0],
+  why:`<b>เฉลย: Bet ½ pot (~5bb)</b> — TPTK ยังนำ range ของ BB อยู่ชัดเจน และมือที่ call flop (9x, 6x, gutshot 78/87) ยังจ่ายต่อได้
+  <br>ใบ 5♦ เติม straight draw เล็กน้อย (7-8 ต้องการ 7 หรือ 8) — เหตุผลเพิ่มที่ควรเบทเพื่อ <span class="k">charge draw</span> ไม่ให้เห็น river ฟรี
+  <br><b>• Check ก็รับได้ (ok):</b> vs คู่ต่อสู้ที่ passive มาก การ check turn เพื่อ induce bluff ที่ river เป็นไลน์ที่ใช้ได้`,
+  deep:`<b>เจาะลึก</b><br>
+  <b>• Draw ที่เพิ่งเกิด:</b> board A-9-6-5 → 7-8 ตี straight ได้ที่ river (ต้องการทั้ง 7 และ 8 ในมือ = มีจริงใน BB defend range เช่น 87s), 78 ก็ยังเป็น open-ended
+  <br><b>• ทำไมขยับจาก ⅓ เป็น ½:</b> range เขาแคบลงหลัง call flop = แข็งขึ้นเล็กน้อย = จ่ายได้มากขึ้น และเราต้องเริ่ม build pot
+  <br><b>• สิ่งที่ต้องจำไว้:</b> ถ้า river เปิด 7 หรือ 8 ให้ระวังทันที — นี่คือ "ใบอันตราย" ที่บันทึกไว้ล่วงหน้าได้
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> ถ้า turn เป็น K → เราได้ two pair, เบทใหญ่ขึ้น. ถ้า turn เติม flush draw → ⅔-¾ เพื่อ charge`
+},
+{
+  id:'cgh6d', cat:'postflop', step:'4/5', hidden:true, nextSpotId:'cgh6e',
+  stack:'100bb',
+  pot:19.5, toCall:0,
+  board:['Ad','9h','6c','5d','7h'], hero:['Ac','Kd'], heroLine:'UTG • 100bb',
+  stacks:[['UTG',100],['BB',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'YOU',a:'raise',amt:'2.5'},{pos:'HJ CO BTN SB',a:'fold'},{pos:'BB',a:'call'}]},
+    {name:'Flop', acts:[{pos:'BB',a:'check'},{pos:'YOU',a:'cbet',amt:'2'},{pos:'BB',a:'call'}]},
+    {name:'Turn', acts:[{pos:'BB',a:'check'},{pos:'YOU',a:'bet',amt:'5'},{pos:'BB',a:'call'}]},
+    {name:'River', acts:[{pos:'BB',a:'check'}]}
+  ],
+  q:'River <b>7♥</b> — ใบที่ทำให้ 8 ตี straight (5-6-7-8-9). BB check ตาที่ 3. เราถือ TPTK — เบทไหม?',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'⅓ pot'},{k:'raise',label:'Bet',sub:'⅔ pot'}],
+  best:1, ok:[0],
+  why:`<b>เฉลย: Bet ⅓ pot (~6.5bb) = thin value ที่ต้องระวัง</b> — BB check 3 ครั้ง range เขา capped ที่ 9x/6x/Ax อ่อน ซึ่งยังจ่ายเบทเล็กได้
+  <br>แต่ใบ 7♥ เป็นใบอันตราย: ใครก็ตามที่ถือ 8 ตอนนี้มี straight — <b>นี่คือเหตุผลที่ต้องลด size ลงเหลือ ⅓</b> ไม่ใช่ ⅔
+  <br><b>• หลักการ:</b> board ยิ่งอันตราย value bet ยิ่งต้องเล็ก เพื่อให้ "ราคาที่เราเสียตอนโดนแซง" ถูกที่สุด
+  <br><b>• Check ก็รับได้ (ok):</b> ถ้าคู่ต่อสู้เป็นคนที่ check-raise บ่อย การ check back เพื่อ showdown ฟรีก็ป้องกันความเสียหายได้`,
+  deep:`<b>เจาะลึก</b><br>
+  <b>• มือที่แซงเราไปแล้ว:</b> ทุกมือที่มีเลข 8 (5-6-7-8-9 straight — 88, 86s, 87s, T8s), 4-3 ที่ตี 3-4-5-6-7, T8 ที่ตี 6-7-8-9-T, 66/99/55/77 (set), A9/A6 (two pair) — brute-force บอกว่า 277 จาก 990 combos ชนะเรา
+  <br><b>• มือที่ยังจ่ายเรา:</b> 9x (A9 แพ้เรา แต่ K9/T9 จ่าย), 6x, Ax kicker แย่กว่า, pocket 22-44 ที่ hero-call
+  <br><b>• ทำไมยังต้องเบท:</b> ถ้า check ทุกครั้งที่ board น่ากลัว เราจะไม่เก็บ value จาก 9x/6x เลย — และ 9x คือส่วนใหญ่ของ range ที่ call มาถึงตรงนี้
+  <br><b>• เตรียมแผนล่วงหน้า:</b> ถ้าเบท ⅓ แล้วโดน raise ใหญ่ → เราจะพับ (ราคาที่เสียแค่ 6.5bb คือสิ่งที่ทำให้ไลน์นี้ปลอดภัย)`
+},
+{
+  id:'cgh6e', cat:'postflop', step:'5/5', hidden:true,
+  stack:'100bb',
+  pot:56, toCall:23.5,
+  board:['Ad','9h','6c','5d','7h'], hero:['Ac','Kd'], heroLine:'UTG • 100bb',
+  stacks:[['UTG',100],['BB',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'YOU',a:'raise',amt:'2.5'},{pos:'HJ CO BTN SB',a:'fold'},{pos:'BB',a:'call'}]},
+    {name:'Flop', acts:[{pos:'BB',a:'check'},{pos:'YOU',a:'cbet',amt:'2'},{pos:'BB',a:'call'}]},
+    {name:'Turn', acts:[{pos:'BB',a:'check'},{pos:'YOU',a:'bet',amt:'5'},{pos:'BB',a:'call'}]},
+    {name:'River', acts:[{pos:'BB',a:'check'},{pos:'YOU',a:'bet',amt:'6.5'},{pos:'BB',a:'raise',amt:'30'}]}
+  ],
+  q:'เราเบท 6.5 → BB <b>check-raise เป็น 30bb!</b> จ่ายอีก 23.5 เข้า pot 56. TPTK พอไหม?',
+  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'23.5bb'},{k:'shove',label:'All-in',sub:'84bb'}],
+  best:0,
+  reveal:{pos:'BB', cards:['8s','8d'], note:'เราพับ — BB เปิด 8♠8♦ = straight 5-6-7-8-9<br>พับถูก: ประหยัด 23.5bb'},
+  result:'lose',
+  why:`<b>เฉลย: Fold</b> — check-raise ที่ <b>river</b> คือ action ที่มี bluff น้อยที่สุดในโป๊กเกอร์ โดยเฉพาะจากผู้เล่นที่ check-call มา 2 street
+  <br>เราเบทเล็ก (⅓) เขากลับ raise ใหญ่ = เขาต้องการ value ไม่ใช่การไล่เรา. ใบ 7♥ ที่เพิ่งลงเปิดทางให้ 88/8x ตี straight พอดี
+  <br><b>• เลข:</b> จ่าย 23.5 ชิง 79.5 = ต้องถูก 30% แต่ range check-raise river ตรงนี้คือ straight/set/two pair เกือบทั้งหมด — TPTK ชนะแทบไม่ได้เลย
+  <br><br>🏁 <b>จบมือ:</b> เราพับ BB เปิด <b>8♠8♦</b> — straight 5-6-7-8-9 ตั้งแต่ river ลง
+  <br><span class="k">มือนี้เสีย 16bb</span> · ถ้า call จะเสีย 39.5bb · ถ้า all-in จะเสียทั้ง 100bb`,
+  deep:`<b>เจาะลึก / สรุปมือ</b><br>
+  <b>• ทำไม TPTK ถึงพับได้ไม่ยากถ้าคิดเป็น range:</b> เราไม่ได้ถามว่า "ไพ่เราแข็งไหม" แต่ถามว่า "range ที่ raise เราตรงนี้มีอะไรบ้าง" — 88, 86s, 87s, 66, 99, A9 ทั้งหมดชนะเรา ส่วน bluff ต้องเป็นคนที่ check-call 2 street ด้วยขยะแล้วเพิ่งกล้าที่ river ซึ่งหายากมาก
+  <br><b>• เราจ่ายค่าข้อมูลไปแค่ 6.5bb:</b> นี่คือประโยชน์ของการเบท ⅓ บน board อันตราย — ถ้าเบท ⅔ (13bb) แล้วโดน raise เราจะเสียมากกว่าและ pot odds จะล่อให้ call ผิด
+  <br><b>• สัญญาณที่ต้องจำ:</b> (1) check-raise ที่ river (2) หลัง board เปลี่ยนแบบเปิดทาง straight/flush (3) จากคนที่เล่น passive มาตลอด = fold ได้เกือบตลอด
+  <br><b>• สรุปมือ:</b> เริ่ม 100bb → จบ 84bb. เล่นถูกทุกตา ปิดจ็อบด้วยการ "ไม่จ่ายค่าความอยากรู้" — TPTK ไม่ใช่มือที่ต้องไปถึง showdown ทุกครั้ง`
+},
+
+/* ============================================================
+   มือ 7 — BTN A♦A♠ · 4-bet pot → เดินแผน 3 street → ได้ทั้งกอง
+   ============================================================ */
+{
+  id:'cgh7a', cat:'preflop', step:'1/5', nextSpotId:'cgh7b',
+  stack:'100bb',
+  pot:1.5, toCall:0,
+  hero:['Ad','As'], heroLine:'BTN • 100bb',
+  stacks:[['BTN',100],['BB',100]],
+  streets:[{name:'Preflop', note:'มือใหม่ · เราอยู่ BTN', acts:[{pos:'UTG HJ CO',a:'fold'}]}],
+  q:'A♦A♠ บน BTN — fold มาถึงเรา. มือที่ดีที่สุดของเกม เริ่มยังไง?',
+  opts:[{k:'fold',label:'Fold'},{k:'raise',label:'Raise',sub:'2.5bb'}],
+  best:1,
+  why:`<b>เฉลย: Raise 2.5bb (size เดียวกับ range ทั้งหมด)</b> — จุดสำคัญไม่ใช่ว่า "raise ไหม" แต่คือ <b>raise ด้วย size เดียวกับที่เราเปิดมือธรรมดา</b>
+  <br>ถ้าเราเปิด AA ด้วย 4bb แต่เปิด 76s ด้วย 2.5bb คนสังเกตจะอ่านออกทันทีและเราจะไม่มีวันได้กองจากใคร
+  <br><b>• ทำไมไม่ limp-reraise:</b> เป็นไลน์ที่ดูฉลาดแต่เสีย EV — เมื่อทุกคน fold หลัง limp เราได้แค่ 1.5bb แทนที่จะได้ pot ที่ใหญ่กว่า`,
+  deep:`<b>เจาะลึก</b><br>
+  <b>• Balance คือเหตุผลเดียว:</b> AA ทำกำไรจากการที่คู่ต่อสู้ไม่รู้ว่าเรามีอะไร — วิธีเดียวที่รักษาสิ่งนี้คือ "ทำเหมือนทุกมือ"
+  <br><b>• AA จาก BTN ได้เปรียบสองชั้น:</b> ไพ่ดีที่สุด + ตำแหน่งดีที่สุด. โอกาสที่ blinds จะ 3-bet มาก็ยิ่งดี เพราะเราตั้ง 4-bet pot ที่เราเป็นต่อมหาศาลได้
+  <br><b>• สถิติที่ควรรู้:</b> AA ชนะ heads-up ~85% แต่ vs 4 คนเหลือ ~55% — การ raise คือการ "ซื้อความเป็นต่อ" ด้วยการตัดคนออก
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> ไม่มี — AA raise เสมอ. สิ่งเดียวที่ปรับคือ size ให้ตรงกับ range ของโต๊ะนั้น`
+},
+{
+  id:'cgh7b', cat:'preflop', step:'2/5', hidden:true, nextSpotId:'cgh7c',
+  stack:'100bb',
+  pot:14, toCall:8.5,
+  hero:['Ad','As'], heroLine:'BTN • 100bb',
+  stacks:[['BTN',100],['BB',100]],
+  streets:[{name:'Preflop', acts:[{pos:'UTG HJ CO',a:'fold'},{pos:'YOU',a:'raise',amt:'2.5'},{pos:'SB',a:'fold'},{pos:'BB',a:'3bet',amt:'11'}]}],
+  q:'BB <b>3-bet เป็น 11bb</b> — เราจ่ายอีก 8.5 เข้า pot 14. AA เล่นยังไงต่อ?',
+  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'8.5bb'},{k:'raise',label:'4-Bet',sub:'24bb'}],
+  best:2, ok:[1],
+  why:`<b>เฉลย: 4-Bet 24bb</b> — ตรงนี้คือจุดที่ AA ทำเงินจริง: BB 3-bet OOP ด้วย range ที่มีทั้ง value และ bluff (A5s/K5s/suited connectors)
+  <br>4-bet ทำให้ (1) pot ใหญ่ตอนเราเป็นต่อ ~85% (2) <span class="k">SPR</span> ต่ำลงเหลือ ~1.5 = เล่น postflop ง่ายมาก (3) bluff ของเขาจ่ายค่าผ่านทางหรือพับทิ้ง dead money
+  <br><b>• Call ก็ทำได้ (ok):</b> เก็บ range ให้ดูอ่อน + ปล่อยให้เขา barrel — ใช้ได้ vs คนที่ bluff หนัก แต่ default คือ 4-bet`,
+  deep:`<b>เจาะลึก</b><br>
+  <b>• Size 24bb (~2.2x ของ 3-bet):</b> มาตรฐานของ 4-bet IP — ใหญ่พอจะ commit เขาบางส่วน แต่เล็กพอให้ bluff ของเขายัง call/5-bet ได้
+  <br><b>• SPR หลัง 4-bet ถูก call:</b> pot 48.5, เหลือ 76 → SPR 1.57 = "เบท 2-3 ตาแล้วชิปหมดพอดี" ซึ่งเป็นสถานการณ์ที่ overpair ชอบที่สุด
+  <br><b>• ถ้า BB 5-bet all-in:</b> snap call ทันที (AA vs range 5-bet ใดๆ ก็เป็นต่อ)
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> vs nit ที่ 3-bet เฉพาะ QQ+ → 4-bet ยังถูกแต่จะโดนพับน้อย. vs maniac → 4-bet เล็กลงหน่อยเพื่อ induce`
+},
+{
+  id:'cgh7c', cat:'postflop', step:'3/5', hidden:true, nextSpotId:'cgh7d',
+  stack:'100bb',
+  pot:48.5, toCall:0,
+  board:['Kc','8d','3s'], hero:['Ad','As'], heroLine:'BTN • 100bb',
+  stacks:[['BTN',100],['BB',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'UTG HJ CO',a:'fold'},{pos:'YOU',a:'raise',amt:'2.5'},{pos:'SB',a:'fold'},{pos:'BB',a:'3bet',amt:'11'},{pos:'YOU',a:'4bet',amt:'24'},{pos:'BB',a:'call'}]},
+    {name:'Flop', acts:[{pos:'BB',a:'check'}]}
+  ],
+  q:'BB call 4-bet → Flop K♣8♦3♠ (แห้ง). pot 48.5bb เราเหลือ 76bb (SPR 1.6). BB check',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'⅓ pot'},{k:'raise',label:'Bet',sub:'¾ pot'}],
+  best:1, ok:[2],
+  why:`<b>เฉลย: Bet ⅓ pot (~16bb)</b> — ใน 4-bet pot ที่ SPR 1.6 เราไม่ต้องรีบอัด: <b>เบท ⅓ สามตา = ชิปหมดกองพอดี</b>
+  <br>range ที่ call 4-bet ของ BB คือ QQ-TT, AK, AQs, และ bluff ที่กล้า — K♣8♦3♠ ไม่ตีเข้ามือพวกนี้มากนัก และ AA ยังนำเกือบทั้งหมด
+  <br><b>• เบทเล็กช่วยยังไง:</b> ทำให้ TT/JJ/QQ ที่กลัวยัง call ได้ และทำให้ AK (ที่ตี top pair) ไม่ต้องพับ — สองกลุ่มนี้คือเงินของเรา`,
+  deep:`<b>เจาะลึก</b><br>
+  <b>• SPR กับการวางแผน:</b> SPR 1.6 หมายถึงเราจ่ายได้ ~3 ตาเล็ก หรือ 2 ตากลาง ก่อนหมดกอง — วางแผนตั้งแต่ flop ว่าจะเอาชิปเข้ากองแบบไหน
+  <br><b>• มือที่ชนะเราตอนนี้:</b> KK (3 combos, ส่วนมาก 5-bet ไปแล้ว), 88/33 (set) — น้อยมากจนเรา "เล่นเพื่อ stack" ได้เต็มที่
+  <br><b>• ทำไมไม่ check เพื่อ trap:</b> SPR ต่ำแบบนี้การ check เสียหนึ่ง street เต็มๆ และไม่ได้ทำให้ range เราปลอดภัยขึ้นเลย
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> ถ้า flop เป็น K♠Q♠J♠ → AA ต้องระวังมาก อาจ check. ถ้า flop A-x-x (เราตี set) → เบทเล็กเหมือนกันเพื่อให้เขาตามมา`
+},
+{
+  id:'cgh7d', cat:'postflop', step:'4/5', hidden:true, nextSpotId:'cgh7e',
+  stack:'100bb',
+  pot:80.5, toCall:0,
+  board:['Kc','8d','3s','5h'], hero:['Ad','As'], heroLine:'BTN • 100bb',
+  stacks:[['BTN',100],['BB',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'UTG HJ CO',a:'fold'},{pos:'YOU',a:'raise',amt:'2.5'},{pos:'SB',a:'fold'},{pos:'BB',a:'3bet',amt:'11'},{pos:'YOU',a:'4bet',amt:'24'},{pos:'BB',a:'call'}]},
+    {name:'Flop', acts:[{pos:'BB',a:'check'},{pos:'YOU',a:'cbet',amt:'16'},{pos:'BB',a:'call'}]},
+    {name:'Turn', acts:[{pos:'BB',a:'check'}]}
+  ],
+  q:'Turn 5♥ brick — BB check อีกครั้ง. pot 80.5bb เราเหลือ 60bb. เดินแผนต่อยังไง?',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'⅓ pot'},{k:'raise',label:'Bet',sub:'½ pot'},{k:'shove',label:'All-in',sub:'60bb'}],
+  best:2, ok:[3],
+  why:`<b>เฉลย: Bet ½ pot (~40bb)</b> — เหลือ 60bb ใน pot 80.5 การเบท 40 ทำให้ river เหลือ 20bb ที่ <b>all-in ได้แบบที่เขาต้อง call</b>
+  <br>นี่คือการวางแผน <span class="k">geometric</span>: แบ่งชิปที่เหลือให้ลงกองครบใน 2 ตา แทนที่จะ jam ทีเดียวจนเขาพับ
+  <br><b>• All-in ตอนนี้ก็ได้ (ok):</b> 60 เข้า pot 80.5 = ¾ pot ซึ่งก็สมเหตุผล แต่ Kx/QQ/JJ พับได้ง่ายกว่าเมื่อเจอ jam
+  <br><b>• อย่าลืม:</b> BB call 4-bet แล้ว call flop = range เขาแข็งพอที่จะจ่ายอีก 2 ตา`,
+  deep:`<b>เจาะลึก</b><br>
+  <b>• คณิตของ geometric sizing:</b> ต้องการเอา 60bb ลงกองใน 2 ตา → เบท ~½ pot ที่ turn แล้ว jam ส่วนที่เหลือที่ river ทำให้ทั้งสองตาเป็นราคาที่ "จ่ายได้"
+  <br><b>• จิตวิทยาของ jam:</b> คนพับ top pair ต่อ all-in ง่ายกว่าพับต่อเบท ½ pot สองครั้ง — การแบ่งเบทคือการ "ต้มกบ"
+  <br><b>• ถ้าโดน check-raise all-in:</b> AA ยัง call (range check-raise ตรงนี้คือ set/KQ ที่กล้า + bluff — เรามี equity พอเสมอใน 4-bet pot SPR ต่ำ)
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> ถ้า turn เป็น Q/J (เติม straight/two pair ให้เขา) → ยังเบทแต่พร้อมชะลอ. ถ้า turn เป็น A (เราตี set) → เบทเหมือนเดิม`
+},
+{
+  id:'cgh7e', cat:'postflop', step:'5/5', hidden:true,
+  stack:'100bb',
+  pot:160.5, toCall:0,
+  board:['Kc','8d','3s','5h','2c'], hero:['Ad','As'], heroLine:'BTN • 100bb',
+  stacks:[['BTN',100],['BB',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'UTG HJ CO',a:'fold'},{pos:'YOU',a:'raise',amt:'2.5'},{pos:'SB',a:'fold'},{pos:'BB',a:'3bet',amt:'11'},{pos:'YOU',a:'4bet',amt:'24'},{pos:'BB',a:'call'}]},
+    {name:'Flop', acts:[{pos:'BB',a:'check'},{pos:'YOU',a:'cbet',amt:'16'},{pos:'BB',a:'call'}]},
+    {name:'Turn', acts:[{pos:'BB',a:'check'},{pos:'YOU',a:'bet',amt:'40'},{pos:'BB',a:'call'}]},
+    {name:'River', acts:[{pos:'BB',a:'check'}]}
+  ],
+  q:'River 2♣ brick — BB check. pot 160.5bb เราเหลือ 20bb (กองสุดท้าย). ปิดยังไง?',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'10bb'},{k:'shove',label:'All-in',sub:'20bb'}],
+  best:2,
+  reveal:{pos:'BB', cards:['Kh','Qh'], note:'call all-in แล้วเปิด K♥Q♥ (top pair)<br>— AA เราชนะทั้งกอง'},
+  result:'win',
+  why:`<b>เฉลย: All-in 20bb</b> — เหลือ 20bb ใน pot 160.5 = คู่ต่อสู้ต้องจ่ายแค่ 12% ของ pot เพื่อดูไพ่เรา <b>เขาต้อง call ด้วยทุกอย่างที่มี pair</b>
+  <br>นี่คือกำไรฟรี: ไม่มีมือไหนที่ call flop + call turn ใน 4-bet pot แล้วจะพับราคานี้ — ถึงเขาจะรู้ว่าแพ้ก็ยังต้องจ่าย
+  <br><b>• เบท 10 คือความผิดพลาด:</b> ทิ้ง 10bb ฟรีโดยไม่ได้อะไรเพิ่ม — เขา call 20 เท่ากับ call 10
+  <br><br>🏁 <b>จบมือ — Showdown:</b> BB call all-in เปิด <b>K♥Q♥</b> top pair — AA เราชนะ
+  <br><span class="k">มือนี้เก็บ +100bb (double up)</span> · open → 4-bet → เบท ⅓ → ½ → jam ตามแผนที่วางไว้ตั้งแต่ flop`,
+  deep:`<b>เจาะลึก / สรุปมือ</b><br>
+  <b>• ทำไมแผนถึงเวิร์ก:</b> ตั้งแต่ flop เรารู้ว่า SPR 1.6 = ต้องเอา 76bb ลงกองใน 3 ตา จึงแบ่งเป็น 16 → 40 → 20 ทุกตาเป็นราคาที่ Kx จ่ายได้ ไม่มีตาไหนที่ทำให้เขาตกใจพับ
+  <br><b>• เปรียบเทียบถ้า jam flop:</b> jam 76 เข้า pot 48.5 = overbet ที่ KQ พับได้ง่าย → เราจะได้แค่ 48.5 แทนที่จะได้ 100
+  <br><b>• ยืนยัน showdown:</b> K♣8♦3♠5♥2♣ — AA = pair of aces ชนะ KQ = pair of kings (แพ้เราถึง 860 จาก 990 combos). มือที่ชนะเราคือ set (KK/88/55/33/22), two pair และ 4-6 ที่ตี straight — ล้วนแทบไม่อยู่ใน range ที่ call 4-bet (KK ส่วนใหญ่ 5-bet ไปตั้งแต่ preflop)
+  <br><b>• สรุปตัวเลข:</b> เริ่ม 100bb → จบ 200bb. บทเรียนคือ <b>"AA ไม่ได้ทำเงินเพราะเป็น AA แต่ทำเงินเพราะวางแผน sizing ให้เขาจ่ายได้ทุกตา"</b>`
+},
+
+/* ============================================================
+   มือ 8 — CO J♥J♠ · overpair → K ที่ turn → bluff-catch call ที่ river
+   ============================================================ */
+{
+  id:'cgh8a', cat:'preflop', step:'1/5', nextSpotId:'cgh8b',
+  stack:'100bb',
+  pot:1.5, toCall:0,
+  hero:['Jh','Js'], heroLine:'CO • 100bb',
+  stacks:[['CO',100],['BTN',100]],
+  streets:[{name:'Preflop', note:'มือใหม่ · เราอยู่ CO', acts:[{pos:'UTG HJ',a:'fold'}]}],
+  q:'J♥J♠ ที่ CO — UTG/HJ พับมาถึงเรา. เปิดยังไง?',
+  opts:[{k:'fold',label:'Fold'},{k:'raise',label:'Raise',sub:'2.5bb'}],
+  best:1,
+  why:`<b>เฉลย: Raise 2.5bb</b> — JJ เป็น top 3% ของไพ่ เปิดจาก CO ได้สบาย (CO open range ~27%)
+  <br><b>• สิ่งที่ต้องรู้ล่วงหน้าเกี่ยวกับ JJ:</b> มันคือ "overpair ที่กลัวได้ง่าย" — flop จะมี A, K หรือ Q ประมาณ <b>57%</b> ของเวลา
+  <br>การเล่น JJ ให้ดีคือการรู้ว่าเมื่อไหร่มันคือ value hand และเมื่อไหร่มันแค่ <span class="k">bluff-catcher</span>`,
+  deep:`<b>เจาะลึก</b><br>
+  <b>• JJ vs range ที่ call:</b> เป็นต่อ TT ลงมา, flip vs AK/AQ, เป็นรอง QQ+ — โดยรวมเป็นต่อ range CO open ที่กว้าง
+  <br><b>• ถ้าโดน 3-bet:</b> JJ call ได้เกือบเสมอที่ 100bb (มี set value + equity vs bluff), 4-bet เป็น mix vs คน 3-bet บ่อย
+  <br><b>• เลขที่ควรจำ:</b> pocket pair ตี set แค่ 12% ที่ flop — ส่วนใหญ่มูลค่าของ JJ มาจากการเป็น overpair/bluff-catcher ไม่ใช่การตี set
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> ไม่มี — JJ open เสมอจาก CO. สิ่งที่ต่างคือแผน postflop เมื่อ overcard ลง`
+},
+{
+  id:'cgh8b', cat:'postflop', step:'2/5', hidden:true, nextSpotId:'cgh8c',
+  stack:'100bb',
+  pot:6.5, toCall:0,
+  board:['9d','6d','3s'], hero:['Jh','Js'], heroLine:'CO • 100bb',
+  stacks:[['CO',100],['BTN',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'UTG HJ',a:'fold'},{pos:'YOU',a:'raise',amt:'2.5'},{pos:'BTN',a:'call'},{pos:'SB BB',a:'fold'}]},
+    {name:'Flop', note:'ตาคุณ — OOP เล่นก่อน (BTN มี position)', acts:[]}
+  ],
+  q:'BTN call → Flop 9♦6♦3♠ (มี flush draw ♦). JJ เป็น <b>overpair</b>. pot 6.5bb — เริ่มยังไง?',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'⅓ pot'},{k:'raise',label:'Bet',sub:'⅔ pot'}],
+  best:2, ok:[1],
+  why:`<b>เฉลย: Bet ⅔ pot (~4.5bb)</b> — board นี้ <b>เปียก</b>: มี flush draw ♦ และ straight draw (57/78/T8) เต็มไปหมด
+  <br>JJ เป็น overpair ที่นำอยู่ตอนนี้ แต่จะโดนแซงบ่อยถ้าให้ draw เห็นไพ่ถูกๆ — <span class="k">charge the draw</span> คือหน้าที่หลักของเบทนี้
+  <br><b>• กฎ sizing:</b> board แห้ง → เบทเล็ก · board เปียก + เรามีมือแข็ง → เบทใหญ่ (⅔-¾)
+  <br><b>• ทำไมไม่ check:</b> เราอยู่ OOP กับคนที่มี position ถ้า check เขาจะเบทฟรีทุกตาและเราจะไม่รู้เลยว่าอยู่ตรงไหน`,
+  deep:`<b>เจาะลึก</b><br>
+  <b>• นับ draw ที่มาได้:</b> flush ♦ 9 outs, straight draw (78, 57, T8, 45) อีกหลาย combo — รวมแล้ว range ของ BTN มี equity สูงถ้าได้ดูไพ่ฟรี
+  <br><b>• ⅓ ก็ใช้ได้ (ok):</b> ทฤษฎีสมัยใหม่ใช้ size เล็กทั้ง range บนบางบอร์ด แต่ vs ผู้เล่นทั่วไปที่ call ทุก draw การเบทใหญ่ทำเงินตรงกว่า
+  <br><b>• มือที่ชนะเราตอนนี้:</b> 99/66/33 (set — 9 combos), 96s/63s (two pair) — น้อยกว่า draw ที่เราต้องเก็บเงินมาก
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> board 9♠6♣3♥ rainbow → เบท ⅓ พอ. board A♦9♦3♦ → JJ เป็นแค่ bluff-catcher ควร check`
+},
+{
+  id:'cgh8c', cat:'postflop', step:'3/5', hidden:true, nextSpotId:'cgh8d',
+  stack:'100bb',
+  pot:15.5, toCall:0,
+  board:['9d','6d','3s','Kc'], hero:['Jh','Js'], heroLine:'CO • 100bb',
+  stacks:[['CO',100],['BTN',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'UTG HJ',a:'fold'},{pos:'YOU',a:'raise',amt:'2.5'},{pos:'BTN',a:'call'},{pos:'SB BB',a:'fold'}]},
+    {name:'Flop', acts:[{pos:'YOU',a:'cbet',amt:'4.5'},{pos:'BTN',a:'call'}]},
+    {name:'Turn', note:'ตาคุณ — OOP เล่นก่อน', acts:[]}
+  ],
+  q:'BTN call → Turn <b>K♣</b> (overcard). pot 15.5bb เราเหลือ 93bb. JJ ทำไงต่อ?',
+  opts:[{k:'check',label:'Check'},{k:'raise',label:'Bet',sub:'⅓ pot'},{k:'raise',label:'Bet',sub:'½ pot'}],
+  best:0,
+  why:`<b>เฉลย: Check</b> — ใบ K ตีเข้า range float ของ BTN เต็มๆ (KQ/KJs/KTs/K9s ล้วน call flop ได้) ในขณะที่ JJ ไม่ได้ดีขึ้นเลย
+  <br>ถ้าเบทต่อ: Kx จะ call หรือ raise (เราเสียเงิน), ส่วนมือที่เราชนะ (draw ♦, 7x/8x) จะพับ — <b>เบทแล้วได้ผลลัพธ์แย่ทั้งสองทาง</b>
+  <br>JJ เปลี่ยนสถานะเป็น <span class="k">bluff-catcher</span> แล้ว: หน้าที่ใหม่คือไปให้ถึง showdown ด้วยราคาที่ถูกที่สุด
+  <br><b>• Check ยังได้ข้อมูล:</b> ถ้าเขาเบท เราจะรู้ว่าต้องจ่ายเท่าไรและตัดสินใจจากราคานั้น`,
+  deep:`<b>เจาะลึก</b><br>
+  <b>• หลักการ "หยุดเบทเมื่อเปลี่ยนสถานะ":</b> เมื่อมือเราเปลี่ยนจาก value เป็น bluff-catcher ต้องเปลี่ยนไลน์จาก bet เป็น check-call ทันที — ไม่ใช่เบทต่อเพราะ "ยังเป็น overpair อยู่นะ" (มันไม่ใช่แล้ว)
+  <br><b>• เราบล็อกอะไร:</b> ไม่บล็อก Kx เลย แต่บล็อก JJ/KJ นิดหน่อย — combo Kx ของเขาอยู่ครบ
+  <br><b>• ข้อดีของ check ด้วยมือกลาง:</b> ทำให้ range check ของเราไม่ได้มีแต่ขยะ (มี JJ ปนอยู่) เขาจึง bluff เราได้ไม่ฟรี
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> ถ้า turn เป็น 2♣ (brick) → เบทต่อ ½ เก็บ value. ถ้า turn เป็น ♦ ใบที่ 3 → check เหมือนกันแต่ต้องพร้อมพับมากขึ้น`
+},
+{
+  id:'cgh8d', cat:'postflop', step:'4/5', hidden:true, nextSpotId:'cgh8e',
+  stack:'100bb',
+  pot:23.5, toCall:8,
+  board:['9d','6d','3s','Kc'], hero:['Jh','Js'], heroLine:'CO • 100bb',
+  stacks:[['CO',100],['BTN',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'UTG HJ',a:'fold'},{pos:'YOU',a:'raise',amt:'2.5'},{pos:'BTN',a:'call'},{pos:'SB BB',a:'fold'}]},
+    {name:'Flop', acts:[{pos:'YOU',a:'cbet',amt:'4.5'},{pos:'BTN',a:'call'}]},
+    {name:'Turn', acts:[{pos:'YOU',a:'check'},{pos:'BTN',a:'bet',amt:'8'}]}
+  ],
+  q:'เรา check → BTN เบท 8bb เข้า pot 15.5 (~½ pot). จ่าย 8 ชิง 23.5 — เอาไง?',
+  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'8bb'},{k:'raise',label:'Raise',sub:'24bb'}],
+  best:1,
+  why:`<b>เฉลย: Call</b> — ราคา 8 เข้า pot 23.5 = ต้องการ <span class="k">34%</span> ซึ่ง JJ มีเกินสบายๆ vs range เบทของ BTN
+  <br>เขาเบท turn ด้วยทั้ง Kx (value), flush draw ♦ (semi-bluff), และ 7x/8x/QJ ที่พลาด — <b>เกินครึ่งของ range นั้นแพ้ JJ อยู่</b>
+  <br><b>• ทำไมไม่ raise:</b> raise ทำให้เหลือแต่ Kx ขึ้นไป (มือที่ชนะเรา) และไล่ bluff ทั้งหมดออก — ทำลายมูลค่าของ bluff-catcher
+  <br><b>• ทำไมไม่ fold:</b> ราคานี้ถูกเกินกว่าจะทิ้ง overpair ที่ยังชนะ draw ทุกตัว`,
+  deep:`<b>เจาะลึก</b><br>
+  <b>• สิ่งที่ต้องวางแผนตอนนี้:</b> ถ้า call turn แล้ว river เขาเบทอีก เราจะทำยังไง — ตอบให้ได้ก่อน call. คำตอบ: ขึ้นกับใบ river และ size (river ♦ = ระวัง, brick = call ต่อได้)
+  <br><b>• Range เบท turn ของ BTN หลังเรา check:</b> คนที่มี position มักเบทกว้างเมื่อเจอ check — Kx ~30%, draw ~35%, air/มือกลาง ~35%
+  <br><b>• ทำไม bluff-catcher ต้องเล่น passive:</b> มูลค่าทั้งหมดของมันมาจากการ "ให้เขา bluff ต่อ" — ทุก action ที่แข็ง (raise) คือการปิดประตูตัวเอง
+  <br><b>• อะไรเปลี่ยนคำตอบ:</b> ถ้าเขาเบท ¾-pot ขึ้นไป → JJ marginal ลงมาก. ถ้ามี 2 คนในหม้อ → fold ง่ายขึ้นมาก`
+},
+{
+  id:'cgh8e', cat:'postflop', step:'5/5', hidden:true,
+  stack:'100bb',
+  pot:55.5, toCall:24,
+  board:['9d','6d','3s','Kc','2h'], hero:['Jh','Js'], heroLine:'CO • 100bb',
+  stacks:[['CO',100],['BTN',100]],
+  streets:[
+    {name:'Preflop', acts:[{pos:'UTG HJ',a:'fold'},{pos:'YOU',a:'raise',amt:'2.5'},{pos:'BTN',a:'call'},{pos:'SB BB',a:'fold'}]},
+    {name:'Flop', acts:[{pos:'YOU',a:'cbet',amt:'4.5'},{pos:'BTN',a:'call'}]},
+    {name:'Turn', acts:[{pos:'YOU',a:'check'},{pos:'BTN',a:'bet',amt:'8'},{pos:'YOU',a:'call'}]},
+    {name:'River', acts:[{pos:'YOU',a:'check'},{pos:'BTN',a:'bet',amt:'24'}]}
+  ],
+  q:'River 2♥ — <b>flush ♦ พลาด</b>. เรา check, BTN อัด 24bb เข้า pot 31.5 (~¾). JJ จ่ายไหม?',
+  opts:[{k:'fold',label:'Fold'},{k:'call',label:'Call',sub:'24bb'},{k:'raise',label:'Raise',sub:'72bb'}],
+  best:1,
+  reveal:{pos:'BTN', cards:['Ad','7d'], note:'call แล้วเขาเปิด A♦7♦ — nut flush draw ที่พลาด<br>JJ จับ bluff ได้'},
+  result:'win',
+  why:`<b>เฉลย: Call (bluff-catch)</b> — river 2♥ ทำให้ <b>flush draw ♦ ทั้งหมดพลาด</b> — และ draw พวกนั้นคือส่วนใหญ่ของ range ที่เบท turn
+  <br>คนที่ถือ A♦x♦ / Q♦J♦ / T♦8♦ ตอนนี้มีแค่ high card และ <b>ทางเดียวที่จะชนะคือ bluff</b> — เขาจึงอัดหนัก
+  <br><b>• เลข:</b> จ่าย 24 ชิง 55.5 = ต้องถูก 43%... ต้องการ bluff ~43% ของ range เขา ซึ่ง <b>สมเหตุผลมาก</b> เมื่อ draw พลาดเยอะขนาดนี้
+  <br><b>• สิ่งที่ต่างจากมือ 4 (QQ ที่เราพับ):</b> ตรงนั้น board ไม่มี draw ที่พลาด → bluff น้อย. ตรงนี้มี draw พลาดเต็มไปหมด → bluff เยอะ. <b>board ตัดสิน ไม่ใช่ความแข็งของไพ่เรา</b>
+  <br><br>🏁 <b>จบมือ — Showdown:</b> BTN เปิด <b>A♦7♦</b> = nut flush draw ที่พลาด — JJ จับ bluff ได้
+  <br><span class="k">มือนี้เก็บ +39bb</span> · เบทใหญ่ตอน board เปียก → check เมื่อ K ลง → call 2 ตาด้วย bluff-catcher`,
+  deep:`<b>เจาะลึก / สรุปมือ</b><br>
+  <b>• วิธีตัดสินใจ bluff-catch ใน 10 วินาที:</b> (1) draw อะไรเพิ่งพลาดบ้าง? (2) เขาถือ draw พวกนั้นได้กี่ combo? (3) ราคาที่เราต้องถูกคือเท่าไร? — ถ้า (2) มากกว่า (3) ก็ call
+  <br><b>• ทำไม JJ ถึง call ได้ทั้งที่มี K บนบอร์ด:</b> เพราะเราไม่ได้ call เพื่อชนะ Kx — เรา call เพื่อชนะ draw ที่พลาด ซึ่งมี combo มากกว่า Kx ในไลน์นี้
+  <br><b>• ยืนยัน showdown:</b> 9♦6♦3♠K♣2♥ — JJ = pair of jacks ชนะ A♦7♦ = A-high. Kx ทุกตัวจะชนะเรา แต่ Kx ส่วนใหญ่จะเบทเล็กกว่านี้ที่ river (ต้องการให้เรา call)
+  <br><b>• Sizing เป็นเบาะแส:</b> ¾ pot จากคนที่ถือ Kx ธรรมดา = ใหญ่เกินไป (เขาอยากได้ call จาก 9x). size ใหญ่ = polarized = ไม่ nuts ก็ bluff
+  <br><b>• สรุปมือ:</b> เริ่ม 100bb → จบ ~139bb. กำไรมาจากการ "กล้าจ่ายเมื่อเลขบอกให้จ่าย" ซึ่งเป็นทักษะเดียวกับการ "กล้าพับเมื่อเลขบอกให้พับ" ในมือ 4`
+},
+
+];

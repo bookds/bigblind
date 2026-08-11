@@ -93,6 +93,16 @@ function analyze(boardStr, heroStr){
 
 function groupBy(arr){ const m={}; arr.forEach(x=>{ (m[x.desc]=m[x.desc]||[]).push(x.hand); }); return m; }
 
+// เปรียบเทียบ hero vs villain ตรงๆ บนบอร์ดจริง — ใช้ตรวจว่า "เฉลยบอกใครชนะ" ตรงกับกติกาไหม
+// คืน 'win' | 'lose' | 'chop' (มุมมองของ hero)
+function compare(boardStr, heroStr, villainStr){
+  const board = boardStr.map(parse);
+  const h = best7([...board, ...heroStr.map(parse)]);
+  const v = best7([...board, ...villainStr.map(parse)]);
+  const d = cmp(h, v);
+  return { result: d>0?'win':(d<0?'lose':'chop'), hero:describe(h), villain:describe(v) };
+}
+
 function report(boardStr, heroStr, label){
   const a = analyze(boardStr, heroStr);
   console.log(`\n=== ${label||''}  board ${boardStr.join(' ')} | hero ${heroStr.join(' ')} ===`);
@@ -110,19 +120,24 @@ function report(boardStr, heroStr, label){
   return a;
 }
 
-// ---- CLI ----
-const args = process.argv.slice(2);
-if(args.includes('/')){
-  const i=args.indexOf('/');
-  report(args.slice(0,i), args.slice(i+1));
-} else {
-  // ตรวจทุก river spot ใน spots.js
-  const fs=require('fs');
-  let src=fs.readFileSync(require('path').join(__dirname,'spots.js'),'utf8').replace('const SPOTS','SPOTS');
-  let SPOTS; eval(src);
-  const rivers = SPOTS.filter(s=>s.board && s.board.length===5);
-  console.log(`ตรวจ ${rivers.length} river spots (board ครบ 5 ใบ):`);
-  rivers.forEach(s=> report(s.board, s.hero, s.id));
+// ---- CLI (รันตรงเท่านั้น — require เข้ามาใช้ compare/analyze ได้โดยไม่ต้องรันรายงาน) ----
+if(require.main === module){
+  const args = process.argv.slice(2);
+  if(args.includes('/')){
+    const i=args.indexOf('/');
+    report(args.slice(0,i), args.slice(i+1));
+  } else {
+    // ตรวจทุก river spot ทั้ง MTT (spots.js) และ Cash (spots_cash.js)
+    const fs=require('fs'), path=require('path');
+    const sets=[['MTT','spots.js','const SPOTS'],['CASH','spots_cash.js','const CASH_SPOTS']];
+    for(const [label,file,decl] of sets){
+      let src=fs.readFileSync(path.join(__dirname,file),'utf8').replace(decl, 'ALL');
+      let ALL; eval(src);
+      const rivers = ALL.filter(s=>s.board && s.board.length===5);
+      console.log(`\n########## ${label}: ${rivers.length} river spots (board ครบ 5 ใบ) ##########`);
+      rivers.forEach(s=> report(s.board, s.hero, s.id));
+    }
+  }
 }
 
-module.exports = { analyze, report };
+module.exports = { analyze, report, compare };
