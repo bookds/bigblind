@@ -18,7 +18,7 @@
   let queue = [];
   let history = [];   // [{id, chosen}]  ลำดับมือที่เล่นไปแล้ว
   let pos = -1;       // ตำแหน่งปัจจุบันใน history
-  let mode = 'mtt';
+  let mode = 'cash';
 
   // ---- persisted session (จำมือปัจจุบันข้าม refresh) ----
   const SS = 'bigblind_session_v1';
@@ -713,7 +713,7 @@
     if(sess && Array.isArray(sess.history) && sess.history.length && typeof sess.pos==='number'
        && sess.pos>=0 && sess.pos < sess.history.length){
       // restore mode first so allSpots() uses the correct array
-      mode = sess.mode || 'mtt';
+      mode = sess.mode || 'cash';
       if(allSpots().find(x=>x.id === sess.history[sess.pos].id)){
         filter  = sess.filter || 'all';
         queue   = Array.isArray(sess.queue) ? sess.queue : [];
@@ -725,7 +725,7 @@
         goTo(pos);
         return;
       }
-      mode = 'mtt';
+      mode = 'cash';
     }
     refillQueue();
     gotoNew();
